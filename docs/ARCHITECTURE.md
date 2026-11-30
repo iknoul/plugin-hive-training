@@ -1,4 +1,4 @@
-Incomplete File References in the Current Commit | Some components are still under development, so their implementation files are not yet available in the current commit. This limits the ability to verify and document their complete implementation. |
+Incomplete File References in the Current Commit | Some components are still under development, so their implementation files are not yet available in the current commit.  |
 
 ## 1. flowchart
 
