@@ -2,6 +2,7 @@ Incomplete File References in the Current Commit | Some components are still und
 
 ## 1. flowchart
 
+```mermaid
 flowchart TD
     Client[Client Application]
     Seller[Seller UI]
@@ -41,7 +42,7 @@ flowchart TD
     Status -->|Update item shipment status| Mongo
     Status -->|Recalculate overall order status| Mongo
     Worker -->|Delete successfully processed message| SQS
-
+```
 
 ## 2. Components and Responsibilities
 
@@ -132,11 +133,6 @@ ShipHub's asynchronous shipment-status processing is designed to handle temporar
 | 4 | **Messages accumulate in the DLQ without monitoring** | Failed messages remain in the DLQ for investigation. An alert when the DLQ is non-empty is planned for Day 36. | Messages are retained for up to 4 days in the DLQ, but without the planned alert, intervention may be delayed. Operational monitoring and an assigned responder are necessary. |
 | 5 | **Duplicate carrier webhook event is delivered** | SQS may deliver a message more than once. The worker uses the event ID and shipment event history/claim mechanism to identify an already-applied event. | The same shipment transition should not be applied twice. Duplicate processing is handled through event-level idempotency. |
 | 6 | **Worker crashes or processing exceeds the visibility timeout** | If the message is not deleted before the 30-second visibility timeout, SQS can make it available for another receive. The claim mechanism uses a 45-second lease to coordinate processing. Recovery logic checks the event history before applying the shipment update again. | A later worker can recover unfinished processing without repeating an already-applied shipment transition. The interaction between the visibility timeout and claim lease must be monitored to avoid unnecessary concurrent processing. |
-
-### Known gaps
-
-| 1 | Two data-bases - more overload
-| 2 | 
 
 ## 8. Known Gaps
 
