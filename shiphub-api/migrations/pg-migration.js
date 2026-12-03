@@ -5,7 +5,11 @@ import { logger } from '../libs/logger.js'
 
 const client = await postgresPool.connect();
 
-const schemaFiles = ['../models/pg-schemas/sellers.sql', '../models/pg-schemas/pickups.sql']
+const schemaFiles = [
+  '../models/pg-schemas/sellers.sql', 
+  '../models/pg-schemas/pickups.sql',
+  '../models/pg-schemas/items.sql'
+]
 try {
   await client.query('BEGIN');
   for (const filePath of schemaFiles) {

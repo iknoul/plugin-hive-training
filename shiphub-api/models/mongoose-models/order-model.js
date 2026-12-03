@@ -10,7 +10,7 @@ const pickupAddressSnapshot = new mongoose.Schema({
   id:        { type: String, required: true, unique: true },
   pickUpAdressId: { type: String, required: true },
   seller_id: { type: String, required: true },
-  label:  { type: String, required: true, trim: true, maxlength: 100 },
+  pickup_label:  { type: String, required: true, trim: true, maxlength: 100 },
   city:   { type: String, required: true, trim: true, maxlength: 50 },
   address: { type: String, required: true },
   pincode:  { type: String, required: true }

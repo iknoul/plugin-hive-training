@@ -2,12 +2,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildSchema } from 'graphql';
 import { orderResolvers } from './resolvers/order-resolver.js';
+import { ItemResolvers } from './resolvers/item-resolver.js';
+import { mergeResolvers } from '../libs/merge-resolvers.js';
 
 const schemaPath = new URL('./schema/schema.graphql', import.meta.url);
 const schemaText = readFileSync(fileURLToPath(schemaPath), 'utf8');
 const schema = buildSchema(schemaText);
 
-for (const [typeName, fields] of Object.entries(orderResolvers)) {
+const resolvers = mergeResolvers(
+  orderResolvers,
+  ItemResolvers
+);
+
+for (const [typeName, fields] of Object.entries(resolvers)) {
     const graphqlType = schema.getType(typeName);
 
     if (!graphqlType) {
@@ -24,5 +31,6 @@ for (const [typeName, fields] of Object.entries(orderResolvers)) {
         field.resolve = resolve;
     }
 }
+
 
 export { schema as buildedSchema };

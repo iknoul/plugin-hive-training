@@ -1,12 +1,18 @@
+import { GraphQLError } from 'graphql';
 import { checkLimit } from '../../libs/graphql-limit-validatoin.js';
-import { getAllOrders, updateOrder } from '../../stores/order-store.js';
-import { getSellerById, getSellerItems } from '../../stores/seller-store.js';
+import { updateOrder } from '../../repositories/order.repository.js';
+import { createOrder, findOrderById, getAllOrders } from '../../services/order.service.js';
+import { getSellerById, getSellerItems } from '../../services/seller.service.js';
 
 export const orderResolvers = {
     Query: {     
         orders: async (_, {page, limit, ...rest}) => {
             checkLimit(limit)
-            return await getAllOrders({filters:rest, page, limit})
+            return await getAllOrders({...rest, page, limit})
+        },
+
+        order: async (_, { id }) => {
+            return await findOrderById(id)
         },
 
         shippedOrders: async (_, {page, limit, ...rest}) => {
@@ -17,6 +23,20 @@ export const orderResolvers = {
         seller: async (_, { id }) => {
             const {rows} = await getSellerById(id);
             return rows[0] || null
+        },
+    },
+
+    OrderItem: {
+        seller: async (item, _args, context) => {
+
+            const rawSellerId = Number(item.sellerId ?? item.seller_id);
+
+            if (rawSellerId == null) {
+                return null;
+            }
+
+            // Batch-load via DataLoader in context (replace `sellerLoader` with your exact context key)
+            return await context.loaders?.seller.load(rawSellerId);
         },
     },
 
@@ -41,9 +61,17 @@ export const orderResolvers = {
             }
 
             return updatedOrder;
-        }
-    }
-
+        },
+        
+        createOrder: async (_parent, { input }, { idempotencyKey }) => {
+                try {
+                    const { order } = await createOrder(input, idempotencyKey); // isReplay is available if you want a header
+                    return order;
+                } catch (err) {
+                    throw new GraphQLError(err);
+                }
+            },
+        },
 };
 
 

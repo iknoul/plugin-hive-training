@@ -6,6 +6,12 @@ enum OrderStatus {
     Cancelled
 }
 
+enum Priority {
+    low
+    normal
+    high
+}
+
 type PageInfo {
       # Non-null because pagination always returns a page number.
     page: Int!
@@ -33,16 +39,20 @@ type Order {
     status: String!
 
     # Non-null because priority has a default value.
-    priority: String!
+    priority: Priority!
 
-    # Nullable because the legacy product field is optional.
-    # For multi-item orders, this represents the matching seller's product(s).
-    product: String
+    channel: String
+
+    items: [OrderItem]
+
+    createdAt: String
+
+    updatedAt: String
 }
 
 type Seller {
     # Non-null because every seller has a database-generated ID.
-    id: ID!
+    seller_id: ID!
 
     # Non-null because the PostgreSQL name column is NOT NULL.
     name: String!
@@ -56,26 +66,56 @@ type Seller {
     # should not be included in the result.
     shippedItems(limit: Int = 5): ShippedItemPage
 }
-type ShippedItem {
-    # Non-null because every item has a database-generated ID.
-    id: ID!
 
-    # Non-null because the item  has customer field is NOT NULL.
-    customer: String!
+type CatlogItem {
+    item_id: String
 
-    # Non-null because the item  belongs to an order.
-    orderId: String!
+    seller_id: String
 
-    # Non-null because the item  belongs to an order and it order has status.
-    orderStatus: String!
+    pickup_id: String
 
-    # Non-null because the item  has name field is NOT NULL.
+    seller_name: Seller
+
     name: String!
 
-    # Non-null because the item  has status field is NOT NULL.
+    # Non-null because the OrderItem  has type field is NOT NULL.
+    type: String!
+}
+
+type PickupAdress {
+    id: String
+    label: String
+    seller_id: String
+    city: String
+    address: String
+    pincode: String
+}
+
+type OrderItem {
+    item_id: String
+
+    sellerId: Int
+
+    seller: Seller
+
+    pickUpAdress: PickupAdress
+
+    # Non-null because the OrderItem  has customer field is NOT NULL.
+    customer: String!
+
+    # Non-null because the OrderItem  belongs to an order.
+    orderId: String!
+
+    # Non-null because the OrderItem  belongs to an order and it order has status.
+    orderStatus: String!
+
+    # Non-null because the OrderItem  has name field is NOT NULL.
+    name: String!
+
+    # Non-null because the OrderItem  has status field is NOT NULL.
     status: String!
 
-    # Non-null because the item  has type field is NOT NULL.
+    # Non-null because the OrderItem  has type field is NOT NULL.
     type: String!
 }
 
@@ -89,20 +129,34 @@ type OrderPage {
 
 type ShippedItemPage {
     # The page always contains a data array, even when empty.
-    data: [ShippedItem!]!
+    data: [OrderItem!]!
 
     # The page always contains page info
     pageInfo: PageInfo!
 }
 
+input OrderItemInput {
+  item_id: String!
+}
+
+input CreateOrderInput {
+  customer: String!
+  priority: Priority!
+  items: [OrderItemInput!]!
+}
+
 type Query {
     # Non-null because the resolver always returns an OrderPage.
-    orders(page: Int = 1, limit: Int = 20): OrderPage!
+    orders(page: Int = 1, limit: Int = 20, status: String, priority: Priority, search: String): OrderPage!
+
+    order(id: String!): Order!
 
     # Non-null because the resolver always returns an OrderPage.
     shippedOrders(page: Int = 1, limit: Int = 20): OrderPage
 
-    seller(id: Int): Seller
+    seller(id: Int!): Seller
+
+    catalogItems(search: String, limit: Int): [CatlogItem]!
 }
 
 type Mutation {
@@ -112,4 +166,6 @@ type Mutation {
         id: ID!
         status: OrderStatus!
     ): Order!
+
+    createOrder(input: CreateOrderInput ): Order!
 }
