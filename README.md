@@ -26,6 +26,8 @@
 3. **Start the application:**
 
    ```bash
+    npm run dev
+   # or directly with Docker Compose:
    docker compose up -d --build
    ```
 
