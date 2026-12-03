@@ -9,7 +9,7 @@ const sellers = [
     {name: 'Ishaak Ibra', email: 'ibnibra@email.com'},
 
 ]
-async function sellersSeeder() {
+export async function seedSellers() {
 
     const query = `INSERT INTO sellers (name, email)
     SELECT * FROM UNNEST($1::text[], $2::text[])
@@ -20,7 +20,4 @@ async function sellersSeeder() {
     
     logger.info('Sellers seeded');
 
-    await pool.end()
 } 
-
-await sellersSeeder();

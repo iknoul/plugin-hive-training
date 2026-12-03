@@ -1,11 +1,11 @@
 
 import mongoose from 'mongoose';
-import { connectDatabase } from '../config/mongodb.js';
+import { connectToMongoDb } from '../config/mongodb.js';
 import { postgresPool as pool } from '../config/postgres.js';
 import { Order } from '../models/mongoose-models/order-model.js';
 import { logger } from '../libs/logger.js';
 
-const TOTAL_ORDERS = 50000;
+const TOTAL_ORDERS = 5000;
 const BATCH_SIZE = 1000;
 
 const PRIORITIES = ['low', 'normal', 'high'];
@@ -17,16 +17,6 @@ const ITEM_STATUSES = [
   'Shipped',
   'Delivered',
   'Cancelled',
-];
-
-const ORDER_STATUSES = [
-  'Pending',
-  'Processing',
-  'Shipped',
-  'Delivered',
-  'Cancelled',
-  'Partially Shipped',
-  'Partially Delivered',
 ];
 
 function getItemCount(index) {
@@ -113,7 +103,7 @@ async function getSellerPickupAddresses() {
 
     sellersMap.get(row.seller_id).addresses.push({
       addressId: row.address_id,
-      label: row.pickup_label,
+      pickup_label: row.pickup_label,
       address: row.address,
       city: row.city,
       pincode: row.pincode,
@@ -143,6 +133,7 @@ function createOrder(index, sellers) {
     const status = getItemStatus(index, j);
 
     items.push({
+      item_id:  `${orderId}${j + 1}}`,
       name: `Product ${orderId}-${j + 1}`,
       type: ['Electronics', 'Clothing', 'Accessories', 'Home'][
         (index + j) % 4
@@ -154,7 +145,7 @@ function createOrder(index, sellers) {
         id: `PICKUP-${orderId}-${j + 1}`,
         pickUpAdressId: String(pickupAddress.addressId),
         seller_id: String(seller.sellerId),
-        label: pickupAddress.label,
+        pickup_label: pickupAddress.pickup_label,
         city: pickupAddress.city,
         address: pickupAddress.address,
         pincode: pickupAddress.pincode,
@@ -183,9 +174,10 @@ function createOrder(index, sellers) {
   };
 }
 
-async function seedOrders() {
+export async function seedOrders() {
   try {
-    await connectDatabase();
+    logger.info('we start')
+    await connectToMongoDb();
 
     logger.debug('Fetching sellers and pickup addresses...');
 
@@ -234,10 +226,5 @@ async function seedOrders() {
     logger.error(`Seeding failed: ${error}`);
     process.exitCode = 1;
 
-  } finally {
-    await pool.end();
-    await mongoose.disconnect();
   }
 }
-
-await seedOrders();
