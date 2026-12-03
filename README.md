@@ -10,7 +10,7 @@
 
    ```bash
    git clone https://github.com
-   cd plugin-hive-training/shiphub-capstone
+   cd plugin-hive-training
    ```
 
 2. **Create Docker secret files:**
