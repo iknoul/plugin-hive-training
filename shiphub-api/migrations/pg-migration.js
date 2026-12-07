@@ -1,14 +1,17 @@
 import fs from 'node:fs/promises';
 
 import { postgresPool } from '../config/postgres.js';
-import { logger } from '../libs/logger.js'
+import { logger } from '../lib/logger.js'
 
 const client = await postgresPool.connect();
 
 const schemaFiles = [
+  '../models/pg-schemas/auth_users.sql',
   '../models/pg-schemas/sellers.sql', 
   '../models/pg-schemas/pickups.sql',
-  '../models/pg-schemas/items.sql'
+  '../models/pg-schemas/items.sql',
+  '../models/pg-schemas/admin_profiles.sql',
+  '../models/pg-schemas/refresh_sessions.sql'
 ]
 try {
   await client.query('BEGIN');
