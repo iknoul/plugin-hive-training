@@ -1,4 +1,4 @@
-import { checkLimit } from '../../libs/graphql-limit-validatoin.js';
+import { checkLimit } from '../validators/graphql-limit-validatoin.js';
 import { getAllItems } from '../../services/item.service.js';
 
 export const ItemResolvers = {

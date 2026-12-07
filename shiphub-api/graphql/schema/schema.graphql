@@ -143,6 +143,29 @@ input CreateOrderInput {
   customer: String!
   priority: Priority!
   items: [OrderItemInput!]!
+  note: String
+}
+
+input SellerItemFilter {
+    status: String
+    orderId: ID
+    search: String
+}
+
+type SellerItem {
+    id: ID!
+    orderId: ID!
+    customer: String!
+    name: String!
+    type: String
+    status: String!
+    pickUpAdress: PickupAdress
+}
+
+type SellerItemPage {
+    data: [SellerItem!]!
+    # The page always contains page info
+    pageInfo: PageInfo!
 }
 
 type Query {
@@ -157,6 +180,8 @@ type Query {
     seller(id: Int!): Seller
 
     catalogItems(search: String, limit: Int): [CatlogItem]!
+
+    sellerItems(filters: SellerItemFilter, page: Int = 1, limit: Int = 20): SellerItemPage!
 }
 
 type Mutation {

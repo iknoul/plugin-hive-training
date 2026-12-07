@@ -1,12 +1,16 @@
 import { GraphQLError } from 'graphql';
-import { checkLimit } from '../../libs/graphql-limit-validatoin.js';
+import { checkLimit } from '../validators/graphql-limit-validatoin.js';
 import { updateOrder } from '../../repositories/order.repository.js';
 import { createOrder, findOrderById, getAllOrders } from '../../services/order.service.js';
 import { getSellerById, getSellerItems } from '../../services/seller.service.js';
+import { requireAdmin, requireRole } from '../../authorization/guards.js';
 
 export const orderResolvers = {
     Query: {     
-        orders: async (_, {page, limit, ...rest}) => {
+        orders: async (_, {page, limit, ...rest}, ctx ) => {
+
+            requireRole(ctx, ['ADMIN']);
+
             checkLimit(limit)
             return await getAllOrders({...rest, page, limit})
         },
@@ -63,12 +67,15 @@ export const orderResolvers = {
             return updatedOrder;
         },
         
-        createOrder: async (_parent, { input }, { idempotencyKey }) => {
+        createOrder: async (_parent, { input }, { idempotencyKey, ...rest }) => {
+
+                requireAdmin(rest);
+
                 try {
                     const { order } = await createOrder(input, idempotencyKey); // isReplay is available if you want a header
                     return order;
                 } catch (err) {
-                    throw new GraphQLError(err);
+                    throw err;
                 }
             },
         },
