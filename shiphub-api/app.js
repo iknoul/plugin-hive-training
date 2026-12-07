@@ -9,6 +9,7 @@ import { createContext } from './graphql/context.js';
 import { buildedSchema } from './graphql/index.js';
 import { securityHeaders } from './security/web-security.js';
 import { notFoundHandler } from './middleware/notFound.js';
+import { authenticate } from './middleware/authenticate.js';
 
 export function createApp() {
     const app = express();
@@ -32,15 +33,14 @@ export function createApp() {
         res.json({ success: true, message: 'ShipHub API is running' });
     });
 
-    app.use((req, res, next)=> {
-    next();
-    })
-
-    app.all('/graphql', createHandler({
-        schema: buildedSchema,
-        context: createContext,
-        validationRules: [depthLimit(5)]
-    }));
+    app.all('/graphql', 
+        authenticate,
+        createHandler({
+            schema: buildedSchema,
+            context: createContext,
+            validationRules: [depthLimit(5)]
+        })
+    );
 
     // API routes
     app.use('/', routes);

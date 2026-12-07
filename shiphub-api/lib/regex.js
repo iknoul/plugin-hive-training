@@ -3,6 +3,6 @@
  * matched as literal text in MongoDB `$regex` or `new RegExp(...)`.
  */
 export function escapeRegex(value) {
-  if (typeof value !== 'string') return '';
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (typeof value !== 'string') return '';
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
