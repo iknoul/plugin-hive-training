@@ -14,6 +14,7 @@ x-api-env: &api-env
   MONGO_DB: shiphub
   MONGO_ROOT_USER: admin
   MONGO_ROOT_PASS_FILE: /run/secrets/mongo_root_pass
+  JWT_SECRET: /run/secrets/jwt_secret
 
 services:
   postgres:

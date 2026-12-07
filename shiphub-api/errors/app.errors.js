@@ -1,6 +1,5 @@
-// src/errors/app.errors.js
 import { GraphQLError } from 'graphql';
-import { HttpError } from '../libs/http-error.js';
+import { HttpError } from '../lib/http-error.js';
 import { isDatabaseUnavailable } from '../middleware/error-handler.js';
 
 export function createAppError(message, code, httpStatus, extra = {}) {

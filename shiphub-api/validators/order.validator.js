@@ -1,4 +1,4 @@
-import { fail, ok } from "../libs/validation.js";
+import { fail, ok } from "../lib/validation.js";
 
 const ALLOWED_ORDER_FIELDS = new Set(['customer', 'priority', 'items']);
 const ALLOWED_PRIORITIES = new Set(['low', 'normal', 'high']);

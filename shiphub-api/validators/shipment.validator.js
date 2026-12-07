@@ -1,4 +1,4 @@
-import { fail, ok } from "../libs/validation.js";
+import { fail, ok } from "../lib/validation.js";
 
 export function validateNewShipment(shipmentData) {
     const errors = {};
