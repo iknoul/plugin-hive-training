@@ -64,3 +64,36 @@
   font-size: 12px;
   color: #5f7f85;
 }
+
+.field textarea {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.5;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.counter {
+  margin-left: auto;          /* stays right even with no hint or error */
+  font-size: 12px;
+  color: #5f6f76;
+  font-variant-numeric: tabular-nums;
+}
+
+.counterWarn { color: #92400e; }
+.counterMax  { color: #b91c1c; font-weight: 600; }
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

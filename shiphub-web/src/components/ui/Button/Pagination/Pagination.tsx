@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Pagination } from "../../../../http)/order-apis";
+import type { Pagination } from "@/api/shared";
 import { useDebouncedCallback } from "../../../../hooks/useDebouncedCallback";
 
 const MAX_LIMIT = 100;
@@ -74,7 +74,7 @@ export function Pagination({
             {!loading && <>
             <div className="page">
                 <button 
-                    disabled={pagination.page <= 1}
+                    aria-disabled={pagination.page <= 1}
                     className='page-action-icon'
                     onClick={()=>handlePageChangeEvent(-1)}
                 >
@@ -82,7 +82,7 @@ export function Pagination({
                 </button>
                 <span>{`page ${pagination.page}`}</span>
                 <button 
-                    disabled={pagination.page >= pagination.totalPages}
+                    aria-disabled={pagination.page >= pagination.totalPages}
                     className='page-action-icon'
                     onClick={()=>handlePageChangeEvent(1)}
                 >

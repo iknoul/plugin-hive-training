@@ -1,6 +1,6 @@
 import type { PickupAddress, Seller } from '../types';
-import { apiRequest } from '../http/http-client.ts';
-import { idempotencyHeaders } from './shared.ts';
+import { apiRequest } from '../http/http-client';
+import { idempotencyHeaders } from './shared';
 
 const json = { 'Content-Type': 'application/json' };
 

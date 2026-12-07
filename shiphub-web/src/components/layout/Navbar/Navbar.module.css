@@ -131,3 +131,24 @@
   font-size: 0.875rem;
   color: #64748b;
 }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loginBtn {
+  padding: 8px 18px;
+  border-radius: 8px;
+  background: #087f91;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.loginBtn:hover {
+  background: #066b7b;
+}

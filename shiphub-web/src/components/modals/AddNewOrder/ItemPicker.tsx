@@ -6,6 +6,7 @@ import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { TextField } from '../../ui/Field/TextField';
 import { AsyncState } from '../../ui/AsyncState';
 import styles from './ItemPicker.module.css';
+import { useAuth } from '@/hooks/useAuth';
 
 interface Props {
   selected: CatalogItem[];
@@ -17,7 +18,9 @@ export function ItemPicker({ selected, onChange, error }: Readonly<Props>) {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
 
-  const catalog = useAsync(fetchCatalogItems, { auto: [{ searchQuery: debouncedSearch }] });
+  const { accessToken } = useAuth();
+
+  const catalog = useAsync(fetchCatalogItems, { auto: [{ searchQuery: debouncedSearch }, accessToken!!] });
   const results = catalog.data ?? [];
 
   const isSelected = (id: string) => selected.some((item) => item.item_id === id);

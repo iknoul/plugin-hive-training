@@ -1,3 +1,5 @@
+import { OrderItem } from "./order.types";
+
 export interface Seller {
   id: string;
   seller_id?: string;
@@ -14,3 +16,8 @@ export interface PickupAddress {
   address: string;
   pincode: string;
 }
+
+export type SellerItem = OrderItem & {
+  orderId: string;
+  customer: string;
+};

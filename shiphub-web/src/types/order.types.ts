@@ -50,13 +50,14 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   items: OrderItem[];
+  note?: string;
 }
 
 export type NewOrderItem = {
   item_id: string;
 };
 
-export type NewOrder = Pick<Order, 'customer' | 'priority'> & {
+export type NewOrder = Pick<Order, 'customer' | 'priority' | 'note'> & {
   items: NewOrderItem[];
   idempotencyKey: string;
 };

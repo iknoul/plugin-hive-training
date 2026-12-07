@@ -24,13 +24,13 @@ export function Button({
 
   return (
     <button
-      type={type}
-      className={classes}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      {...rest}
+        type={type}
+        className={classes}
+        aria-disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        {...rest}
     >
-      {loading && loadingText ? loadingText : children}
+        {loading && loadingText ? loadingText : children}
     </button>
   );
 }
