@@ -3,7 +3,7 @@
 .header {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-bottom: 8px;
 }
 .heading { margin: 0; font-size: 18px; }

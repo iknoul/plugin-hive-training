@@ -26,14 +26,21 @@ export class GraphQLRequestError extends Error {
  */
 export async function graphqlRequest<TData, TVars = Record<string, unknown>>(
     query: string,
-    variables?: TVars,
+    variables: TVars,
+    accessToken: string,
     options: { headers?: Record<string, string> } = {}
     ): Promise<TData> {
+
+        console.log(accessToken)
     const res = (await apiRequest('/graphql', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...options.headers },
+        headers: { 
+            'Content-Type': 'application/json', 
+            Authorization: `Bearer ${accessToken}`,
+            ...options.headers 
+        },
         body: JSON.stringify({ query, variables }),
-})) as GraphQLResponse<TData>;
+    })) as GraphQLResponse<TData>;
 
     // GraphQL usually answers HTTP 200 even when it failed, so check `errors` yourself.
     if (res.errors?.length) throw new GraphQLRequestError(res.errors);

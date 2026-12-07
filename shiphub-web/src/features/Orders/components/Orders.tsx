@@ -11,6 +11,7 @@ import { OrderList } from './OrderList';
 import { Pagination } from '../../../components/ui/Button/Pagination/Pagination';
 import { Button } from '../../../components/ui/Button/Button';
 import styles from './Orders.module.css';
+import { useAuth } from '@/hooks/useAuth';
 
 export function Orders() {
   const [search, setSearch] = useState('');
@@ -22,6 +23,8 @@ export function Orders() {
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const debouncedSearch = useDebouncedValue(search, 400);
+  
+  const { accessToken } = useAuth();
 
   // Go back to page 1 whenever the filters change (adjusting state during render avoids an extra request)
   const filterKey = `${status}|${priority}|${debouncedSearch}`;
@@ -32,7 +35,7 @@ export function Orders() {
   }
 
   const ordersQuery = useAsync(fetchOrders, {
-    auto: [{ status, priority, searchQuery: debouncedSearch, page, limit }],
+    auto: [{ status, priority, searchQuery: debouncedSearch, page, limit }, accessToken!!],
   });
   const statusMutation = useAsync(updateOrderStatus);
 
@@ -42,7 +45,7 @@ export function Orders() {
 
   const handleMarkAsShipped = async (orderId: string) => {
     setPendingId(orderId);
-    const updated = await statusMutation.run({ id: orderId, status: 'Shipped' });
+    const updated = await statusMutation.run({ id: orderId, status: 'Shipped' }, accessToken!!);
     setPendingId(null);
     if (updated) ordersQuery.refetch();
   };
@@ -89,12 +92,12 @@ export function Orders() {
         onRetry={ordersQuery.refetch}
       >
         <div className={ordersQuery.loading ? styles.refreshing : undefined} aria-busy={ordersQuery.loading}>
-          <OrderList
-            orders={orders}
-            hasFilters={hasFilters}
-            pendingId={pendingId}
-            onMarkAsShipped={handleMarkAsShipped}
-          />
+            <OrderList
+                orders={orders}
+                hasFilters={hasFilters}
+                pendingId={pendingId}
+                onMarkAsShipped={handleMarkAsShipped}
+            />
         </div>
 
         {result && orders.length > 0 && (

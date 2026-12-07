@@ -1,46 +1,35 @@
 import type { OrderItem } from '@/types';
 import { StatusBadge } from '@/components/ui/StatusBadge/StatusBadge';
 import { PickupHub } from '@/components/ui/PickupHub';
+import { DataTable, type Column } from '@/components/ui/Table/DataTable';
 import styles from './OrderItems.module.css';
 
-export function OrderItems({ items }: Readonly<{ items: OrderItem[] }>) {
-  if (items.length === 0) {
-    return <p className={styles.empty}>This order has no items.</p>;
-  }
+const columns: Column<OrderItem>[] = [
+  { key: 'name', header: 'Item', className: styles.name, cell: (i) => i.name },
+  { key: 'type', header: 'Type', cell: (i) => i.type },
+  { key: 'status', header: 'Status', cell: (i) => <StatusBadge status={i.status} /> },
+  { key: 'seller', header: 'Seller', cell: (i) => i.seller?.name },
+  { key: 'hub', header: 'Pickup hub', cell: (i) => <PickupHub hub={i.pickUpAdress} /> },
+];
 
+export function OrderItems({ items }: Readonly<{ items: OrderItem[] }>) {
   const shipped = items.filter((i) => i.status === 'Shipped').length;
 
   return (
-    <section className={styles.section} aria-labelledby="items-heading">
-      <header className={styles.header}>
-        <h2 id="items-heading" className={styles.heading}>Items</h2>
-        <span className={styles.progress}>{shipped} of {items.length} shipped</span>
-      </header>
+    <section className={styles.section} aria-label="Order items">
+      {items.length > 0 && (
+        <header className={styles.header}>
+          <span className={styles.progress}>{shipped} of {items.length} shipped</span>
+        </header>
+      )}
 
-      <div className={styles.scroll}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Type</th>
-              <th scope="col">Status</th>
-              <th scope="col">Seller</th>
-              <th scope="col">Pickup hub</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={`${item.item_id}-${item.seller?.name}`}>
-                <td className={styles.name}>{item.name}</td>
-                <td>{item.type}</td>
-                <td><StatusBadge status={item.status} /></td>
-                <td>{item.seller?.name}</td>
-                <td><PickupHub hub={item.pickUpAdress} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        caption="Order items"
+        columns={columns}
+        rows={items}
+        getRowKey={(i) => `${i.item_id}-${i.seller?.name}`}
+        emptyMessage="This order has no items."
+      />
     </section>
   );
 }

@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import type { Order } from '@/types/order.types.js';
 // import type { Shipment } from '@/types/shipment.types.js';
 // import type { Pagination as PaginationType } from '../../http)/order-apis';
 // import type { Pagination as PaginationType } from '../../../api/shared.ts';
-import { ORDER_QUERY } from '@/graphql/orders/queries';
+
 // import { SHIPMENTS_BY_ORDER_QUERY } from '@/graphql/shipments/queries';
-import { useGraphQLQuery } from '@/hooks/useGraphqlQuery';
 // import { AddNewShipment } from '../../../modals/AddNewShipment/index.ts';
 import { AsyncState } from '@/components/ui/AsyncState/index';
 import { OrderItems } from './OrderItems';
 // import { ShipmentsSection } from '../../Shipment/components/index';
 import styles from './OrderDetails.module.css';
+import { useAuth } from '@/hooks/useAuth';
+import { fetchOrderById } from '@/api/orders';
+import { useAsync } from '@/hooks/useAsync';
 
 // type ShipmentPage = PaginationType & { data: Shipment[] };
 
@@ -25,17 +26,23 @@ export function OrderDetails() {
 //   const [limit, setLimit] = useState(20);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const orderQuery = useGraphQLQuery<{ order: Order | null }, { id: string }>(
-    ORDER_QUERY,
-    id ? { id } : null,
-  );
+  const { accessToken } = useAuth();
+
+//   const orderQuery = useGraphQLQuery<{ order: Order | null }, { id: string }>(
+//     ORDER_QUERY,
+//     id ? { id } : null,
+//   );
+
+  const orderQuery = useAsync(fetchOrderById, {
+      auto: [id!!, accessToken!!],
+    });
 
 //   const shipmentsQuery = useGraphQLQuery<
 //     { shipmentsByOrder: ShipmentPage },
 //     { orderId: string; page: number; limit: number }
 //   >(SHIPMENTS_BY_ORDER_QUERY, id ? { orderId: id, page, limit } : null);
 
-  const order = orderQuery.data?.order ?? null;
+  const order = orderQuery.data ?? null;
 //   const shipmentPage = shipmentsQuery.data?.shipmentsByOrder;
 
   // An item can go into a new shipment until it is shipped (or otherwise finished).
