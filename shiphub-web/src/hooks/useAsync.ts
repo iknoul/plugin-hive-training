@@ -104,14 +104,14 @@ export function useAsync<T, A extends unknown[]>(fn: (...args: A) => Promise<T>,
     setLoading(true);
     setError(null);
     try {
-      const result = await fnRef.current(...args);
-      if (isLatest()) setData(result);
-      return result;
-    } catch (err) {
-      if (isLatest()) setError(err instanceof Error ? err : new Error('Request failed'));
-      return undefined;
-    } finally {
-      if (isLatest()) setLoading(false);
+        const result = await fnRef.current(...args);
+            if (isLatest()) setData(result);
+            return result;
+        } catch (err) {
+            if (isLatest()) setError(err instanceof Error ? err : new Error('Request failed'));
+            return undefined;
+        } finally {
+        if (isLatest()) setLoading(false);
     }
   }, []);
 
