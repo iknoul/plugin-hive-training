@@ -1,5 +1,5 @@
-import { createWebhookSignature } from "../utils/hmac.js";
-import { fullJitterDelay } from "../utils/backoff.js";
+import { createWebhookSignature } from "../../utils/hmac.js";
+import { fullJitterDelay } from "../../utils/backoff.js";
 
 const pause = (ms) =>
     new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,54 +43,54 @@ export async function sendTrackingEvent({
     random = Math.random,
     wait = pause,
 }) {
-  if (!secret || !url) {
-    throw new Error("Webhook URL and signing secret are required");
-  }
-
-  if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) {
-    throw new Error("Invalid webhook attempt count");
-  }
-
-  const rawBody = Buffer.from(JSON.stringify(event));
-
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const timestamp = String(Math.floor(Date.now() / 1000));
-
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Carrier-Timestamp": timestamp,
-          "X-Carrier-Signature": createWebhookSignature(
-            rawBody,
-            timestamp,
-            secret,
-          ),
-        },
-        body: rawBody,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-      if (!canRetry(response.status) || attempt === attempts) {
-        return response;
-      }
-
-      const retryAfter = getRetryAfter(response, 30000);
-
-      await response.body?.cancel().catch(() => {});
-
-      await wait(
-        retryAfter ?? fullJitterDelay(attempt, { random }),
-      );
-    } catch (error) {
-      if (attempt === attempts) {
-        throw error;
-      }
-
-      await wait(fullJitterDelay(attempt, { random }));
+    if (!secret || !url) {
+        throw new Error("Webhook URL and signing secret are required");
     }
-  }
 
-  throw new Error("Webhook delivery attempts exhausted");
+    if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) {
+        throw new Error("Invalid webhook attempt count");
+    }
+
+    const rawBody = Buffer.from(JSON.stringify(event));
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+        const timestamp = String(Math.floor(Date.now() / 1000));
+
+        try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+            "Content-Type": "application/json",
+            "X-Carrier-Timestamp": timestamp,
+            "X-Carrier-Signature": createWebhookSignature(
+                rawBody,
+                timestamp,
+                secret,
+            ),
+            },
+            body: rawBody,
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+
+        if (!canRetry(response.status) || attempt === attempts) {
+            return response;
+        }
+
+        const retryAfter = getRetryAfter(response, 30000);
+
+        await response.body?.cancel().catch(() => {});
+
+        await wait(
+            retryAfter ?? fullJitterDelay(attempt, { random }),
+        );
+        } catch (error) {
+        if (attempt === attempts) {
+            throw error;
+        }
+
+        await wait(fullJitterDelay(attempt, { random }));
+        }
+    }
+
+    throw new Error("Webhook delivery attempts exhausted");
 }

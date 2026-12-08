@@ -20,6 +20,21 @@ export class ConfigValidationError extends Error {
     }
 }
 
+const DEFAULT_DEV_ORIGINS = [
+    'http://localhost:5173', // Vite frontend
+    'http://localhost:3000', // Local GraphQL / API testing
+    'http://localhost:4000', // Local GraphQL / API testing
+];
+
+function parseAllowedOrigins(raw) {
+    if (!raw) return DEFAULT_DEV_ORIGINS;
+
+    return raw
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/$/, '')) // removes accidental trailing slashes
+        .filter(Boolean);
+}
+
 function readSecretFile(name, filePath, errors) {
     try {
         console.log(name, filePath)
@@ -99,6 +114,9 @@ export function loadConfig({ source = process.env } = {}) {
         return value;
     }
 
+
+    const nodeEnv = string('NODE_ENV', 'development');
+    const isProd = nodeEnv === 'production';
     const host = string('HOST', '0.0.0.0');
     const port = integer('PORT', 3000);
     const logLevel = enumValue('LOG_LEVEL', 'info', ['debug', 'info', 'warn', 'error']);
@@ -221,6 +239,8 @@ export function loadConfig({ source = process.env } = {}) {
     const mockCarrierScenario = string('MOCK_CARRIER_SCENARIO', '');
 
     return {
+        nodeEnv,
+        isProd,
         host,
         port,
         logLevel,
@@ -246,6 +266,7 @@ export function loadConfig({ source = process.env } = {}) {
         mockCarrierScenario,
         mockExpressWebhookSecret: shiphubWebhookSecret,
         swiftPostWebhookSecret: shiphubWebhookSecret,
+        allowedOrigins: parseAllowedOrigins(process.env.CORS_ORIGINS || process.env.WEB_ORIGIN),
         sources,
     };
 }
