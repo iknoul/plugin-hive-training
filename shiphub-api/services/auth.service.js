@@ -8,7 +8,7 @@ import {
   revokeRefreshToken,
 } from '../repositories/auth.respository.js';
 
-import { hashPassword, verifyPassword } from '../lib/password.js'
+import { verifyPassword } from '../lib/password.js'
 import { signJwt } from '../lib/jwt.js';
 import { HttpError } from '../lib/http-error.js';
 import { hashRefreshToken } from '../lib/hash.js';
@@ -101,11 +101,14 @@ export async function refreshAccessToken(refreshToken) {
         throw new HttpError(401, 'Refresh token reuse detected. Please log in again.');
     }
 
+    const jwtSecret = config.jwtSecret;
+    const user = result?.user;
+
     const accessToken = signJwt({
-        sub: result?.role === 'SELLER' ? String(user.sellerId) : 'ADMIN',
-        role: result?.role,
-        userId:result?.userId
-    });
+        sub: user?.role === 'SELLER' ? String(user.sellerId) : 'ADMIN',
+        role: user?.role,
+        userId: user?.userId
+    }, jwtSecret);
 
     return {
         user: sanitizeUser(result.user),

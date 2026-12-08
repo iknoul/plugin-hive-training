@@ -64,8 +64,9 @@ export function AuthProvider({
         async function initializeAuth() {
         try {
             const token = await refreshSession();
-            const { user: currentUser } = await fetchCurrentUser(token);
-
+            const { data } = await fetchCurrentUser(token);
+            const currentUser = data?.user;
+            
             if (!cancelled) {
                 setUser(currentUser);
             }

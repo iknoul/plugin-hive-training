@@ -11,6 +11,7 @@ import {
     readCookie,
     REFRESH_COOKIE,
 } from '../lib/cookie.js';
+import { HttpError } from '../lib/http-error.js';
 
 const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
 
@@ -108,6 +109,35 @@ export async function logoutController(req, res, next) {
             success: true,
             message: 'Logged out successfully',
         });
+    } catch (error) {
+        next(error);
+    }
+}
+
+// POST /auth/refresh
+export async function getCurrentUser(req, res, next) {
+    try {
+        const user = req.user;
+
+        if (!user) {
+            throw new HttpError(401,"Unauthenicated")
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Token refreshed',
+            data: {
+                user: {
+                    userId: user.userId,
+                    email: user.email,
+                    role: user.role,
+                    sellerId: user.sellerId | null,
+                    sellerName: user.sellerName | null,
+                    adminId: user.adminId | null,
+                }
+            },
+        });
+
     } catch (error) {
         next(error);
     }

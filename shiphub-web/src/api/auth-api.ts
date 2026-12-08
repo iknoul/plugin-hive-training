@@ -27,7 +27,7 @@ export const refreshRequest = (): Promise<RefreshResponse> =>
     credentials: "include",
   });
 
-export const fetchCurrentUser = ( accessToken: string ): Promise<{ user: User }> =>
+export const fetchCurrentUser = ( accessToken: string ): Promise<{ data: { user: User } }> =>
     apiRequest("/auth/me", {
         method: "GET",
         headers: { Authorization: `Bearer ${accessToken}`,},

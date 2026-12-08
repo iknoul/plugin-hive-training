@@ -18,15 +18,13 @@ export function createApp() {
     app.set('trust proxy', 1);
     app.disable('x-powered-by');
 
-
     app.use(securityHeaders);
-    app.use(cors());
 
     app.use(requestLogger);
 
-    app.use('/api/auth', authLimiter);
-    app.use('/api/webhooks', webhookLimiter);
-    app.use('/graphql', graphqlLimiter);
+    app.use('/auth', authLimiter);
+    app.use('/webhooks', webhookLimiter);
+    app.use('/graphql', authenticate, graphqlLimiter);
 
     app.use(express.json({
         limit: '100kb',
@@ -42,7 +40,6 @@ export function createApp() {
     });
 
     app.all('/graphql', 
-        authenticate,
         createHandler({
             schema: buildedSchema,
             context: createContext,
