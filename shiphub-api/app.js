@@ -10,15 +10,23 @@ import { buildedSchema } from './graphql/index.js';
 import { securityHeaders } from './security/web-security.js';
 import { notFoundHandler } from './middleware/notFound.js';
 import { authenticate } from './middleware/authenticate.js';
+import { authLimiter, graphqlLimiter, webhookLimiter } from './security/rate-limit.js';
 
 export function createApp() {
     const app = express();
 
+    app.set('trust proxy', 1);
     app.disable('x-powered-by');
+
+
     app.use(securityHeaders);
+    app.use(cors());
+
     app.use(requestLogger);
 
-    app.use(cors());
+    app.use('/api/auth', authLimiter);
+    app.use('/api/webhooks', webhookLimiter);
+    app.use('/graphql', graphqlLimiter);
 
     app.use(express.json({
         limit: '100kb',
