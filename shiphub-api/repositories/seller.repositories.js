@@ -134,7 +134,7 @@ export async function findPaginatedItemsBySeller({
             orderStatus: '$status',
             createdAt: 1,
             name: '$items.name',
-            id: '$items.item_id',
+            item_id: '$items.item_id',
             type: '$items.type',
             status: '$items.status',
             pickUpAdress: '$items.pickUpAdress'
@@ -158,3 +158,43 @@ export async function findPaginatedItemsBySeller({
   };
 }
 
+
+export async function findOrderItemForSeller({ itemId, sellerId }) {
+    const [result] = await Order.aggregate([
+        {
+            $match: {
+                items: {
+                    $elemMatch: {
+                        item_id: itemId,
+                        sellerId: String(sellerId)
+                    },
+                },
+            },
+        },
+        { $unwind: '$items' },
+        {
+            $match: {
+                'items.item_id': itemId,
+                'items.sellerId': String(sellerId),
+            },
+        },
+        {
+            $project: {
+                _id: 0,
+                orderId: '$id',
+                orderStatus: '$status',
+                customer: 1,
+                item: {
+                    itemId: '$items.item_id',
+                    name: '$items.name',
+                    type: '$items.type',
+                    sellerId: '$items.sellerId',
+                    status: '$items.status',
+                    pickupAddress: '$items.pickUpAdress',
+                },
+            },
+        },
+    ]);
+
+    return result ?? null;
+}
