@@ -110,8 +110,6 @@ export function calculateCarrierRates({
     const origin = findPincode(fromPincode);
     const destination = findPincode(toPincode);
 
-    console.log(origin,fromPincode, destination, toPincode)
-
     if (!origin || !destination) {
         throw new RateError(
             "UNSERVICEABLE_PINCODE",

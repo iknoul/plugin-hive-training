@@ -6,7 +6,7 @@ export function getVisibleItems(
   page: ManagePage,
 ): ManageItem[] {
   if (!role) return [];
-console.log(page)
+  
   return items.filter(
     (item) =>
       item.roles.includes(role) &&

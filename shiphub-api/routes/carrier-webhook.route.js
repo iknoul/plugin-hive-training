@@ -8,7 +8,7 @@ import {
 const router = Router();
 
 router.post(
-    '/carriers/:carrierCode',
+    '/carriers',
     verifyCarrierSignature,
     receiveCarrierWebhook
 );

@@ -26,11 +26,11 @@ export const createShipment = async ({
   idempotencyKey,
 }: Pick<Shipment, 'orderId' | 'carrier' | 'trackingNumber'> & { idempotencyKey?: string }, 
 accessToken: string) => {
-    const res = await graphqlRequest<{ createShipment: Shipment }>(
+    const { createShipment } = await graphqlRequest<{ createShipment: Shipment }>(
         CREATE_SHIPMENT,
         { input: { orderId, carrier, trackingNumber } },
         accessToken,
         { headers: idempotencyHeaders(idempotencyKey) },
     );
-    return res.createShipment;
+    return createShipment;
 };

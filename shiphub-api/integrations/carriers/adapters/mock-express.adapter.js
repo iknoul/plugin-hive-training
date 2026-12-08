@@ -14,7 +14,6 @@ export const mockExpress = {
 
     async getRates(shipment) {
 
-        console.log("her inside api/inste/ carrier/adptr/mock-exp",config.mockExpressApiKey)
         const body = await carrierRequest(
             CODE,
             `${config.mockExpressUrl}/rates`,

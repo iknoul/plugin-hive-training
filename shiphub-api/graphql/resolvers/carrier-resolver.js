@@ -40,14 +40,11 @@ export const carrierResolvers = {
         purchaseShippingLabel: async (_, { input }, ctx) => {
             requireRole(ctx, ['SELLER']);
 
-            const a = await purchaseShippingLabel({
+            return await purchaseShippingLabel({
                 quoteId: input.quoteId,
                 idempotencyKey: input.idempotencyKey,
                 sellerId: ctx.user.sellerId,
             });
-
-            console.dir(a)
-            return a
         },
 
         // refreshShipmentTracking: async (_, { shipmentId }, ctx) => {

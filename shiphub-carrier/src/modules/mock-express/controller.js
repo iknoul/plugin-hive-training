@@ -47,8 +47,6 @@ export function getRates(req, res) {
             weightGrams: req.body.weight_grams
         });
 
-        console.log(quotes, "asi")
-
         return res.json({
             request_id: randomUUID(),
 

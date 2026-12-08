@@ -1,6 +1,7 @@
 import {
     ShipmentReferenceConflictError
 } from "../core/shipments/shipment.repository.js";
+import { logger } from "../shared/logger.js";
 
 export function errorHandler(error, req, res, next) {
     if (res.headersSent) {
@@ -26,7 +27,7 @@ export function errorHandler(error, req, res, next) {
         });
     }
 
-    console.error(error);
+    logger.error(error);
 
     if (req.carrierCode === "SWIFT_POST") {
         return res.status(500).json({

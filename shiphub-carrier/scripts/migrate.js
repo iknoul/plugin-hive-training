@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from '../src/config/env.js';
+import { logger } from '../../shiphub-api/lib/logger.js';
 
 const { Client } = pg;
 
@@ -21,7 +22,7 @@ async function runMigrations() {
     try {
         await client.connect();
 
-        console.log('Connected to carrier PostgreSQL database');
+        logger.info('Connected to carrier PostgreSQL database');
 
         await client.query(`
             CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -50,7 +51,7 @@ async function runMigrations() {
 
         for (const filename of files) {
             if (applied.has(filename)) {
-                console.log(`Skipping ${filename}`);
+                logger.warn(`Skipping ${filename}`);
                 continue;
             }
 
@@ -62,7 +63,7 @@ async function runMigrations() {
 
             const sql = await readFile(filePath, 'utf8');
 
-            console.log(`Applying ${filename}`);
+            logger.warn(`Applying ${filename}`);
 
             await client.query('BEGIN');
 
@@ -77,7 +78,7 @@ async function runMigrations() {
 
                 await client.query('COMMIT');
 
-                console.log(`Applied ${filename}`);
+                logger.info(`Applied ${filename}`);
             } catch (error) {
                 await client.query('ROLLBACK');
                 throw new Error(
@@ -87,7 +88,7 @@ async function runMigrations() {
             }
         }
 
-        console.log('All carrier migrations completed successfully');
+        logger.info('All carrier migrations completed successfully');
     } finally {
         try {
             await client.query('SELECT pg_advisory_unlock(781234567)');
@@ -100,6 +101,6 @@ async function runMigrations() {
 }
 
 runMigrations().catch((error) => {
-    console.error('Carrier migration failed:', error);
+    logger.error('Carrier migration failed:', error);
     process.exitCode = 1;
 });

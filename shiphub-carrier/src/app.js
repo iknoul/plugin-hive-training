@@ -18,7 +18,6 @@ app.use(express.json({
 (req, res, next) => {  
   res.on('finish', () => {
     const logData = `${req.method} ${req.originalUrl} ${res.statusCode}`;
-console.log('insid bausb 🐦‍🔥')
 
     if (res.statusCode >= 500) {
       logger.error(`[ERROR] ${logData}`);
@@ -31,7 +30,6 @@ console.log('insid bausb 🐦‍🔥')
 
   next();
 };
-console.log('insid bausb 🐦‍🔥')
 
 
 app.get("/", (req, res) => {

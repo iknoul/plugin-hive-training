@@ -62,7 +62,7 @@ export async function purchaseShippingLabel({
 
     try {
         booking = await adapter.createLabel(carrierShipment);
-        console.log(booking)
+       
         const trackingNumber = booking?.shipment?.trackingNumber || 
             booking?.trackingNumber
 
