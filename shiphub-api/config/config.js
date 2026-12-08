@@ -185,6 +185,41 @@ export function loadConfig({ source = process.env } = {}) {
         throw new ConfigValidationError(errors);
     }
 
+    // Carrier integrations
+    const mockExpressUrl = string(
+        'MOCK_EXPRESS_URL',
+        'http://shiphubcarrier:4000/mock-express'
+    ).replace(/\/$/, '');
+
+    const swiftPostUrl = string(
+        'SWIFT_POST_URL',
+        'http://shiphubcarrier:4000/swift-post'
+    ).replace(/\/$/, '');
+
+    const mockExpressApiKey = secret('MOCK_EXPRESS_API_KEY', 24);
+    const swiftPostApiKey = secret('SWIFT_POST_API_KEY', 24);
+
+    const shiphubWebhookSecret = secret('SHIPHUB_WEBHOOK_SECRET', 24);
+
+    const carrierTimeoutMs = integer('CARRIER_TIMEOUT_MS', 3000, {
+        min: 500,
+        max: 30000,
+    });
+
+    const circuitBreaker = {
+        threshold: integer('CARRIER_BREAKER_THRESHOLD', 3, {
+            min: 1,
+            max: 20,
+        }),
+
+        cooldownMs: integer('CARRIER_BREAKER_COOLDOWN_MS', 30000, {
+            min: 1000,
+            max: 300000,
+        }),
+    };
+
+    const mockCarrierScenario = string('MOCK_CARRIER_SCENARIO', '');
+
     return {
         host,
         port,
@@ -202,10 +237,17 @@ export function loadConfig({ source = process.env } = {}) {
         },
         jwtSecret,
         shutdownGraceMs,
+        mockExpressUrl,
+        swiftPostUrl,
+        mockExpressApiKey,
+        swiftPostApiKey,
+        carrierTimeoutMs,
+        circuitBreaker,
+        mockCarrierScenario,
+        mockExpressWebhookSecret: shiphubWebhookSecret,
+        swiftPostWebhookSecret: shiphubWebhookSecret,
         sources,
     };
 }
 
 export const config = loadConfig();
-
-// have to add fail fast config

@@ -16,7 +16,7 @@
     "db:seed": "node seeders/index.js",
 
     "db:order-migrate": "node --env-file=.env  migrations/backfill-order-priority.js",
-    "db:migrate-pg": "node migrations/pg-migration.js",
+    "db:migrate-pg": "node scripts/migrate.js",
 
     "up": "docker compose up -d --build"
   },
