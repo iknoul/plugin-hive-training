@@ -3,6 +3,7 @@ name: shiphub
 x-api-env: &api-env
   PORT: 3000
   LOG_LEVEL: debug
+  NODE_ENV : development
   API_URL: http://localhost:3000
   PGHOST: postgres
   PGPORT: 5432
@@ -15,7 +16,7 @@ x-api-env: &api-env
   MONGO_DB: shiphub
   MONGO_ROOT_USER: admin
   MONGO_ROOT_PASS_FILE: /run/secrets/mongo_root_pass
-  JWT_SECRET: /run/secrets/jwt_secret
+  JWT_SECRET_FILE: /run/secrets/jwt_secret
   MOCK_EXPRESS_URL: http://shiphub-carrier:4000/mock-express
   SWIFT_POST_URL: http://shiphub-carrier:4000/swift-post
   MOCK_EXPRESS_API_KEY_FILE: /run/secrets/mock_express_api_key
@@ -23,6 +24,7 @@ x-api-env: &api-env
   WEBHOOK_ENABLED: true
   SHIPHUB_WEBHOOK_URL: http://api:3000/webhooks/carriers
   SHIPHUB_WEBHOOK_SECRET_FILE: /run/secrets/shiphub_webhook_secret
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:4173}
 
 services:
   postgres:

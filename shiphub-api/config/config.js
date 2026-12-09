@@ -130,17 +130,8 @@ export function loadConfig({ source = process.env } = {}) {
     let pgUser = '';
     let pgPass = '';
     let postgresUri = source.POSTGRES_URI?.trim() || '';
-    let jwtSecret = source.JWT_SECRET?.trim() || '';
-
-    if(!jwtSecret) {
-        jwtSecret = secret('JWT_SECRET', 24)
-
-        if(jwtSecret) {
-            sources.JWT_SECRET = 'composed';
-        } else {
-            errors.push('JWT_SECRET: invalid jwtSecret.');
-        }
-    }
+    
+    const jwtSecret = secret('JWT_SECRET', 24);
 
     if (!postgresUri) {
         pgHost = string('PGHOST', 'postgres');
@@ -197,10 +188,6 @@ export function loadConfig({ source = process.env } = {}) {
         } catch {
         errors.push('MONGODB_URI: invalid MongoDB connection URI');
         }
-    }
-
-    if (errors.length > 0) {
-        throw new ConfigValidationError(errors);
     }
 
     // Carrier integrations

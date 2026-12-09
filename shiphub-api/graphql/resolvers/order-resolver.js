@@ -8,7 +8,6 @@ import { requireAdmin, requireRole } from '../../authorization/guards.js';
 export const orderResolvers = {
     Query: {     
         orders: async (_, {page, limit, ...rest}, ctx ) => {
-
             requireRole(ctx, ['ADMIN']);
             validateReqBody(rest)
 
@@ -16,18 +15,21 @@ export const orderResolvers = {
             return await getAllOrders({...rest, page, limit})
         },
 
-        order: async (_, { id }) => {
+        order: async (_, { id }, ctx) => {
+            requireAdmin(ctx);
             validateReqBody({ id })
             return await findOrderById(id)
         },
 
-        shippedOrders: async (_, {page, limit, ...rest}) => {
+        shippedOrders: async (_, {page, limit, ...rest}, ctx) => {
+            requireAdmin(ctx);
             checkLimit(limit)
             validateReqBody( rest )
             return await getAllOrders({filters:{...rest, status: 'Shipped'}, page, limit})
         },
 
-        seller: async (_, { id }) => {
+        seller: async (_, { id }, ctx) => {
+            requireAdmin(ctx);
             validateReqBody({ id })
             const {rows} = await getSellerById(id);
             return rows[0] || null
@@ -61,6 +63,7 @@ export const orderResolvers = {
 
     Mutation: {
         updateOrderStatus: async (_, { id, status }) => {
+            requireAdmin(rest);
             validateReqBody({ id, })
 
             const updatedOrder = await updateOrder(id, { status });
@@ -73,7 +76,6 @@ export const orderResolvers = {
         },
         
         createOrder: async (_parent, { input }, { idempotencyKey, ...rest }) => {
-
                 requireAdmin(rest);
                 validateReqBody({ input })
 

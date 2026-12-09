@@ -7,12 +7,16 @@ import {
     markShipmentBooked,
     markShipmentBookingOutcome,
 } from '../repositories/shipment.repository.js';
+import { validateSellerQuote } from '../validators/sellerQuote.validator.js';
 
 export async function purchaseShippingLabel({
     quoteId,
     idempotencyKey,
     sellerId,
 }) {
+
+   validateSellerQuote({sellerId, quoteId})
+   
    const reservation = await reserveShipmentBooking({
         quoteId,
         sellerId,

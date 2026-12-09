@@ -1,0 +1,19 @@
+import { getQuoteBySellerAndQuoteId } from "../repositories/shipment.repository";
+
+export async function validateSellerQuote({sellerId, quoteId}) {
+    const quote = await getQuoteBySellerAndQuoteId({
+        sellerId, 
+        quoteId, 
+        fields: [ 'seller_id' ] 
+    });
+
+    if (!quote) {
+        throw createAppError(
+            'Quote does not belong to seller or quote not found.', 
+            'FORBIDDEN',
+            403
+        )
+    }
+
+    return quote;
+}
