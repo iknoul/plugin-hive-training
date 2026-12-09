@@ -1,0 +1,63 @@
+
+name: ShipHub CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shiphub-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, Test and Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            shiphub-api/package-lock.json
+            shiphub-web/package-lock.json
+            shiphub-carrier/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install application dependencies
+        run: |
+          npm ci --prefix shiphub-api
+          npm ci --prefix shiphub-web
+          npm ci --prefix shiphub-carrier
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Run API unit tests
+        run: npm test --prefix shiphub-api
+
+      - name: Run carrier unit tests
+        run: npm test --prefix shiphub-carrier
+
+      - name: Build frontend
+        run: npm run build
