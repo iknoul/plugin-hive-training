@@ -5,7 +5,6 @@ import { getTrackingProfile } from "../../config/tracking-config.js";
 
 import {
     getTrackingDescription,
-    isTerminalStatus,
     getRandomTrackingDelay
 } from "../tracking/tracking.engine.js";
 

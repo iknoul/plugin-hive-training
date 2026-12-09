@@ -117,7 +117,7 @@ export function calculateCarrierRates({
         );
     }
 
-    const originZone = getPincodeZone(fromPincode);
+    // const originZone = getPincodeZone(fromPincode);
     const destinationZone = getPincodeZone(toPincode);
 
     const zone = origin.city === destination.city

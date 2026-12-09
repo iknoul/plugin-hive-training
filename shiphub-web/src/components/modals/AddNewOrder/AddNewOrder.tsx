@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { CatalogItem } from '@/types/catalog.types';
 import type { OrderSummary, Priority } from '@/types/order.types';
 import { createOrder } from '../../../api/orders';
@@ -54,7 +54,9 @@ export function AddNewOrder({ onClose, onCreated }: Readonly<Props>) {
     const [note, setNote] = useState('');
 
     const [errors, setErrors] = useState<FieldErrors>({});          // from our own validation
-    const [serverErrors, setServerErrors] = useState<FieldErrors>({}); // from the API response
+    const [clearedServerFields, setClearedServerFields] = useState<Set<Field>>(
+        () => new Set()
+    );
 
     // One key per distinct submission: retrying the same data (double click, network retry) is safe,
     // and the key changes as soon as the user edits something, so changed data is never rejected.
@@ -64,12 +66,15 @@ export function AddNewOrder({ onClose, onCreated }: Readonly<Props>) {
 
     const create = useAsync(createOrder);
 
-    // Turn an API validation error into per-field messages
-    useEffect(() => {
-        const fields = fieldErrorsFrom(create.error);
-        setServerErrors(Object.fromEntries(FIELDS.filter((f) => fields[f]).map((f) => [f, fields[f]])));
-    }, [create.error]);
+    const fields = fieldErrorsFrom(create.error);
 
+    const serverErrors: FieldErrors = Object.fromEntries(
+        FIELDS.filter(
+                (field) => fields[field] && !clearedServerFields.has(field)
+            )
+            .map((field) => [field, fields[field]])
+    ) as FieldErrors;
+    
     // Errors not tied to a field (e.g. network failure, idempotency conflict)
     const formError = create.error && Object.keys(serverErrors).length === 0 ? create.error.message : null;
 
@@ -78,7 +83,12 @@ export function AddNewOrder({ onClose, onCreated }: Readonly<Props>) {
         setter(value);
         setIdempotencyKey(crypto.randomUUID());
         setErrors((prev) => ({ ...prev, [field]: undefined }));
-        setServerErrors((prev) => ({ ...prev, [field]: undefined }));
+        // Hide the server validation error for this edited field
+        setClearedServerFields((prev) => {
+            const next = new Set(prev);
+            next.add(field);
+            return next;
+        });
     };
 
     const handlePriority = edit<Priority>('priority', setPriority);
@@ -98,7 +108,7 @@ export function AddNewOrder({ onClose, onCreated }: Readonly<Props>) {
             items: items.map((item) => { return { item_id: item.item_id }}),
             idempotencyKey,
             note: note.trim() || undefined
-        }, accessToken!!);
+        }, accessToken!);
         if (order) onCreated(order);
     };
 

@@ -32,7 +32,7 @@ export function SellerOrders() {
   }
 
   const itemsQuery = useAsync(fetchSellerItems, {
-        auto: [{ status, searchQuery: debouncedSearch, page, limit }, accessToken!!],
+        auto: [{ status, searchQuery: debouncedSearch, page, limit }, accessToken!],
   });
 
   const result = itemsQuery.data;

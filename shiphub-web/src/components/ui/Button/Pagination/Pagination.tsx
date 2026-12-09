@@ -1,6 +1,4 @@
-import { useEffect, useState } from "react";
 import type { Pagination } from "@/api/shared";
-import { useDebouncedCallback } from "../../../../hooks/useDebouncedCallback";
 
 const MAX_LIMIT = 100;
 type PaginationProps = Readonly<{
@@ -19,14 +17,9 @@ export function Pagination({
     handleLimitChange, 
     handlePageChange}:PaginationProps) 
 {
-    const [page, setPage] = useState<number>(1)
-    const [limit, setLimit] = useState<number>(20)
-
-
-    const { debounced: debouncedPageChange, cancel: cancelPageChange } = useDebouncedCallback(handlePageChange, 500);
-    const { debounced: debouncedLimitChange, cancel: cancelLimitChange } = useDebouncedCallback(handleLimitChange, 1000);
-
-    const handleLimitChangeEvent = (e: React.ChangeEvent<HTMLInputElement>) => {
+   const handleLimitChangeEvent = (
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
         const limitValue = Number(e.target.value);
 
         if (
@@ -37,37 +30,19 @@ export function Pagination({
             return;
         }
 
-        setLimit(limitValue);
-        debouncedLimitChange(limitValue);
+        handleLimitChange(limitValue);
     };
 
     const handlePageChangeEvent = (incr: number) => {
-
         const nextPage = Math.max(
             1,
-            Math.min(pagination.totalPages || 1, page + incr)
+            Math.min(pagination.totalPages || 1, pagination.page + incr)
         );
 
-        setPage(nextPage);
-        debouncedPageChange(nextPage);
+        if (nextPage !== pagination.page) {
+            handlePageChange(nextPage);
+        }
     };
-
-     // Synchronize local state with server pagination
-    useEffect(() => {
-        setPage(pagination.page);
-    }, [pagination.page]);
-
-    useEffect(() => {
-        setLimit(pagination.limit);
-    }, [pagination.limit]);
-
-    // Cancel pending callbacks on unmount
-    useEffect(() => {
-        return () => {
-            cancelPageChange();
-            cancelLimitChange();
-        };
-    }, [cancelPageChange, cancelLimitChange]);
 
     return (
         <div className='pagination'>
@@ -98,7 +73,7 @@ export function Pagination({
                         min={1} 
                         step={1} 
                         onChange={handleLimitChangeEvent}
-                        value={limit}
+                        value={pagination.limit}
                     />
                 </span>
             </div>
