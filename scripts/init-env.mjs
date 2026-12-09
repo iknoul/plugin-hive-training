@@ -12,8 +12,15 @@ const SECRET_FILES = [
 ];
 
 const ENV_MAPPINGS = [
-    { example: 'shiphub-api/.env.example', target: 'shiphub-api/.env' },
-    { example: 'shiphub-web/.env.example', target: 'shiphub-web/.env' },
+    { example: 'env/.development.env.example', target: 'env/.development.env.example' },
+    { example: 'env/.test.env.example', target: 'env/.test.env.example' },
+    { example: 'env/.production.env.example', target: 'env/.production.env.example' },
+
+    { example: 'shiphub-carrier/env/.development.env.example', target: 'shiphub-carrier/env/.development.env.example' },
+    { example: 'shiphub-carrier/env/.test.env.example', target: 'shiphub-carrier/env/.test.env.example' },
+    { example: 'shiphub-carrier/env/.production.env.example', target: 'shiphub-carrier/env/.production.env.example' },
+
+    { example: 'env/.env.example', target: 'shiphub-web/.env' },
 ];
 
 function generatePassword(bytes = 18) {

@@ -37,7 +37,7 @@ export async function loginController(req, res, next) {
         }
 
         const result = await login({ email, password });
-
+        
         setRefreshCookie(
             res,
             result.refreshToken,
@@ -54,6 +54,7 @@ export async function loginController(req, res, next) {
             },
         });
     } catch (error) {
+        console.log(error)
         next(error);
     }
 }

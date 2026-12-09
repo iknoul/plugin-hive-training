@@ -1,30 +1,41 @@
 name: shiphub
 
 x-api-env: &api-env
+  HOST: 0.0.0.0
   PORT: 3000
-  LOG_LEVEL: debug
-  NODE_ENV : development
-  API_URL: http://localhost:3000
+
   PGHOST: postgres
   PGPORT: 5432
-  PGDATABASE: shiphub
-  CARRIER_PGDATABASE: mock_carrier
   PG_ROOT_USER: shiphub
   PG_ROOT_PASS_FILE: /run/secrets/pg_root_pass
+
   MONGO_HOST: mongo
   MONGO_PORT: 27017
-  MONGO_DB: shiphub
   MONGO_ROOT_USER: admin
   MONGO_ROOT_PASS_FILE: /run/secrets/mongo_root_pass
+
   JWT_SECRET_FILE: /run/secrets/jwt_secret
-  MOCK_EXPRESS_URL: http://shiphub-carrier:4000/mock-express
-  SWIFT_POST_URL: http://shiphub-carrier:4000/swift-post
+
   MOCK_EXPRESS_API_KEY_FILE: /run/secrets/mock_express_api_key
   SWIFT_POST_API_KEY_FILE: /run/secrets/swift_post_api_key
-  WEBHOOK_ENABLED: true
+
+  MOCK_EXPRESS_WEBHOOK_SECRET_FILE: /run/secrets/mock_express_webhook_secret
+  SWIFT_POST_WEBHOOK_SECRET_FILE: /run/secrets/swift_post_webhook_secret
+
+x-carrier-env: &carrier-env
+  PGHOST: postgres
+  PGPORT: 5432
+  PGDATABASE: mock_carrier
+  PG_ROOT_USER: shiphub
+  PG_ROOT_PASS_FILE: /run/secrets/pg_root_pass
+
+  MOCK_EXPRESS_API_KEY_FILE: /run/secrets/mock_express_api_key
+  SWIFT_POST_API_KEY_FILE: /run/secrets/swift_post_api_key
+
   SHIPHUB_WEBHOOK_URL: http://api:3000/webhooks/carriers
-  SHIPHUB_WEBHOOK_SECRET_FILE: /run/secrets/shiphub_webhook_secret
-  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:4173}
+
+  MOCK_EXPRESS_WEBHOOK_SECRET_FILE: /run/secrets/mock_express_webhook_secret
+  SWIFT_POST_WEBHOOK_SECRET_FILE: /run/secrets/swift_post_webhook_secret
 
 services:
   postgres:
@@ -70,6 +81,8 @@ services:
     build:
       context: ./shiphub-api
       target: dev
+    env_file:
+      - ${API_ENV_FILE:-./env/development.env}
     command: sh -c "npm run db:migrate-pg && npm run db:seed"
     environment:
       <<: *api-env
@@ -87,6 +100,8 @@ services:
         condition: service_healthy
 
   api:
+    env_file:
+      - ${API_ENV_FILE:-./env/development.env}
     build:
       context: ./shiphub-api
       target: dev
@@ -98,9 +113,11 @@ services:
     secrets:
       - pg_root_pass
       - mongo_root_pass
+      - jwt_secret
       - mock_express_api_key
       - swift_post_api_key
-      - shiphub_webhook_secret
+      - mock_express_webhook_secret
+      - swift_post_webhook_secret
     volumes:
       - ./shiphub-api:/app
       - /app/node_modules
@@ -141,13 +158,15 @@ services:
       context: ./shiphub-carrier
     container_name: mockcarrier-migrate
     command: npm run db:migrate
+    environment:
+      <<: *carrier-env
     env_file:
-      - ./shiphub-carrier/.env
+      - ${CARRIER_ENV_FILE:-./shiphub-carrier/env/development.env}
     secrets:
       - pg_root_pass
       - mock_express_api_key
       - swift_post_api_key
-      - shiphub_webhook_secret
+      - mock_express_webhook_secret
     depends_on:
       postgres:
         condition: service_healthy
@@ -155,29 +174,35 @@ services:
 
   shiphub-carrier:
     build: ./shiphub-carrier
+    environment:
+      <<: *carrier-env
     container_name: shiphub-carrier
     env_file:
-      - ./shiphub-carrier/.env
+      - ${CARRIER_ENV_FILE:-./shiphub-carrier/env/development.env}
     ports:
       - "4000:4000"
     secrets:
       - pg_root_pass
       - mock_express_api_key
       - swift_post_api_key
-      - shiphub_webhook_secret
+      - mock_express_webhook_secret
+      - swift_post_webhook_secret
     depends_on:
+      mockcarrier-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
 
   shiphub-carrier-worker:
     build: ./shiphub-carrier
+    environment:
+      <<: *carrier-env
     container_name: shiphub-carrier-worker
     command: npm run worker
     env_file:
-      - ./shiphub-carrier/.env
+      - ${CARRIER_ENV_FILE:-./shiphub-carrier/env/development.env}
     secrets:
       - pg_root_pass
-      - shiphub_webhook_secret
       - mock_express_api_key
       - swift_post_api_key
     depends_on:
@@ -192,13 +217,21 @@ volumes:
 secrets:
   pg_root_pass:
     file: ./secrets/pg_root_pass
+
   mongo_root_pass:
     file: ./secrets/mongo_root_pass
+    
   mock_express_api_key:
     file: ./secrets/mock_express_api_key
 
   swift_post_api_key:
     file: ./secrets/swift_post_api_key
+    
+  mock_express_webhook_secret:
+    file: ./secrets/mock_express_webhook_secret
 
-  shiphub_webhook_secret:
-    file: ./secrets/shiphub_webhook_secret
+  swift_post_webhook_secret:
+    file: ./secrets/swift_post_webhook_secret
+    
+  jwt_secret:
+    file: ./secrets/jwt_secret
