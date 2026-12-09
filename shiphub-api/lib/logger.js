@@ -2,9 +2,9 @@ import { config } from '../config/config.js';
 
 const LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
 
-const shouldLog = (level, nodeEnv = 'dev') => {
+const shouldLog = (level, nodeEnv) => {
     const currentLevel = LEVELS[config.logLevel] ?? LEVELS.info;
-    return LEVELS[level] >= currentLevel && nodeEnv ? nodeEnv === config.nodeEnv : false;
+    return LEVELS[level] >= currentLevel && nodeEnv ? nodeEnv === config.nodeEnv : true;
 };
 
 export const logger = {
