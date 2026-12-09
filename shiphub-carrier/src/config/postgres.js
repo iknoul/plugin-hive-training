@@ -54,7 +54,7 @@ export async function ensurePostgresDatabaseExists(database) {
     const client = new Client({
         host: config.postgres.host,
         port: config.postgres.port,
-        database: config.postgres.database,
+        database: 'postgres',
         user: config.postgres.user,
         password: config.postgres.password,
         connectionTimeoutMillis: 5_000,
@@ -62,10 +62,13 @@ export async function ensurePostgresDatabaseExists(database) {
 
     await client.connect();
     try {
+        console.log(database)
         const result = await client.query(
         'SELECT 1 FROM pg_database WHERE datname = $1',
         [database],
         );
+        console.log(result)
+
         if (result.rowCount === 0) {
         await client.query(`CREATE DATABASE "${database}"`);
         logger.info(`Created PostgreSQL test database "${database}"`);

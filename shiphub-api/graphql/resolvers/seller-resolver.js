@@ -1,5 +1,6 @@
 import { requireRole } from "../../authorization/guards.js";
 import { getSellerItems } from "../../services/seller.service.js";
+import { validateReqBody } from "../../validators/req-body.validator.js";
 import { checkLimit } from "../validators/graphql-limit-validatoin.js";
 
 export const SellerResolver = {

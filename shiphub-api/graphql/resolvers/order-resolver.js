@@ -4,6 +4,7 @@ import { updateOrder } from '../../repositories/order.repository.js';
 import { createOrder, findOrderById, getAllOrders } from '../../services/order.service.js';
 import { getSellerById, getSellerItems } from '../../services/seller.service.js';
 import { requireAdmin, requireRole } from '../../authorization/guards.js';
+import { validateReqBody } from '../../validators/req-body.validator.js';
 
 export const orderResolvers = {
     Query: {     

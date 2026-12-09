@@ -1,6 +1,7 @@
 import { checkLimit } from '../validators/graphql-limit-validatoin.js';
 import { getAllItems } from '../../services/item.service.js';
 import { requireAuth } from '../../authorization/guards.js';
+import { validateReqBody } from '../../validators/req-body.validator.js';
 
 export const ItemResolvers = {
     Query: {     

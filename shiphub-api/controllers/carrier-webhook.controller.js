@@ -6,8 +6,9 @@ export async function receiveCarrierWebhook(req, res, next) {
             carrierCode: req.carrierCode,
             payload: req.body,
         });
+        console.log(result)
 
-        return res.status(200).json({
+        return res.status(200).json({   
             success: true,
             message: result.duplicate
                 ? 'Webhook already processed'

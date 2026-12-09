@@ -1,4 +1,4 @@
-import { getQuoteBySellerAndQuoteId } from "../repositories/shipment.repository";
+import { getQuoteBySellerAndQuoteId } from "../repositories/shipment.repository.js";
 
 export async function validateSellerQuote({sellerId, quoteId}) {
     const quote = await getQuoteBySellerAndQuoteId({

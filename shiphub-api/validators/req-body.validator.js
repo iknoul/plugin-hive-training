@@ -19,15 +19,13 @@ const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
  * @param {string[]} [options.exemptFields] - Field names to skip regex scanning (e.g. ["password", "token", "htmlContent"])
  * @param {RegExp[]} [options.blockedPatterns] - Custom array of disallowed regex patterns
  */
-export function validateReqBody(req, options = {}) {
+export function validateReqBody(body, options = {}) {
     const {
         schema = {},
         required = [],
         exemptFields = ["password", "token", "secret"],
         blockedPatterns = DEFAULT_BLOCKED_PATTERNS,
     } = options;
-
-    const body = req?.body;
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
         throw validationError("Request body must be a valid JSON object");

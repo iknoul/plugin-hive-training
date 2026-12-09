@@ -8,7 +8,7 @@ describe('validateReqBody', () => {
     describe('happy path', () => {
         test('returns true for a valid plain object body with no options', () => {
             const req = mockReq({ name: 'Alice', age: 30, tags: ['admin'] });
-            assert.equal(validateReqBody(req), true);
+            assert.equal(validateReqBody(req.body), true);
         });
 
         test('passes when required fields, schema types, and nested data are valid', () => {
@@ -29,7 +29,7 @@ describe('validateReqBody', () => {
                 },
             };
 
-            assert.equal(validateReqBody(req, options), true);
+            assert.equal(validateReqBody(req.body, options), true);
         });
 
         test('skips schema type validation when optional fields are undefined or null', () => {
@@ -38,7 +38,7 @@ describe('validateReqBody', () => {
                 schema: { name: 'string', age: 'number', tags: 'array' },
             };
 
-            assert.equal(validateReqBody(req, options), true);
+            assert.equal(validateReqBody(req.body, options), true);
         });
     });
 
@@ -53,7 +53,7 @@ describe('validateReqBody', () => {
         ]) {
         test(`rejects ${label}`, () => {
             assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: 'Request body must be a valid JSON object' },
             );
         });
@@ -69,7 +69,7 @@ describe('validateReqBody', () => {
         test(`rejects required field that is ${label}`, () => {
             const req = mockReq({ email: value });
             assert.throws(
-            () => validateReqBody(req, { required: ['email'] }),
+            () => validateReqBody(req.body, { required: ['email'] }),
             { message: 'email is required' },
             );
         });
@@ -77,7 +77,7 @@ describe('validateReqBody', () => {
 
         test('allows falsy values like 0 or false for required fields', () => {
         const req = mockReq({ count: 0, active: false });
-        assert.equal(validateReqBody(req, { required: ['count', 'active'] }), true);
+        assert.equal(validateReqBody(req.body, { required: ['count', 'active'] }), true);
         });
     });
 
@@ -127,7 +127,7 @@ describe('validateReqBody', () => {
         test('blocks script tags in top-level string values', () => {
         const req = mockReq({ bio: '<script>alert(1)</script>' });
         assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: 'body.bio contains disallowed characters or patterns' },
         );
         });
@@ -139,7 +139,7 @@ describe('validateReqBody', () => {
             },
         });
         assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: 'body.profile.links[1] contains disallowed characters or patterns' },
         );
         });
@@ -148,7 +148,7 @@ describe('validateReqBody', () => {
         test(`blocks NoSQL operator "${operator}" in values`, () => {
             const req = mockReq({ filter: operator });
             assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: 'body.filter contains disallowed characters or patterns' },
             );
         });
@@ -156,7 +156,7 @@ describe('validateReqBody', () => {
         test(`blocks NoSQL operator "${operator}" in object keys`, () => {
             const req = mockReq({ query: { [operator]: 'admin' } });
             assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: `body.query.${operator} contains disallowed characters or patterns` },
             );
         });
@@ -166,7 +166,7 @@ describe('validateReqBody', () => {
         test(`blocks dangerous prototype pollution key "${key}"`, () => {
             const req = mockReq({ [key]: { polluted: true } });
             assert.throws(
-            () => validateReqBody(req),
+            () => validateReqBody(req.body),
             { message: `Invalid field key: ${key}` },
             );
         });
@@ -188,7 +188,7 @@ describe('validateReqBody', () => {
             token: '<div>abc</div>',
             secret: '$ne',
         });
-        assert.equal(validateReqBody(req), true);
+        assert.equal(validateReqBody(req.body), true);
         });
 
         test('skips scanning custom exemptFields including nested objects inside them', () => {
@@ -196,7 +196,7 @@ describe('validateReqBody', () => {
             htmlContent: '<p>Hello <b>World</b></p>',
             normalField: 'Safe text',
         });
-        assert.equal(validateReqBody(req, { exemptFields: ['htmlContent'] }), true);
+        assert.equal(validateReqBody(req.body, { exemptFields: ['htmlContent'] }), true);
         });
 
         test('enforces custom blockedPatterns instead of defaults', () => {

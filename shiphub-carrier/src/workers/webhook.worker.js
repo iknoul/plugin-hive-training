@@ -52,6 +52,7 @@ export function startWebhookWorker({
                     worker: workerNumber,
                     error: error.message
                 });
+                console.dir(error)
 
                 try {
                     await sleep(
