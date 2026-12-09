@@ -1,5 +1,5 @@
 node modules/
-.env/
+.env
 shiphub/node_modules/
 **/node_modules/
 
