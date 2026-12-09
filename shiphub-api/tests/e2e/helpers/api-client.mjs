@@ -5,7 +5,6 @@ const BASE_URL = (
 ).replace(/\/$/, '');
 
 let accessToken;
-let refreshCookie;
 
 export async function loginSeller() {
     const response = await fetch(`${BASE_URL}/auth/login`, {
@@ -27,10 +26,6 @@ export async function loginSeller() {
     );
 
     accessToken = body.data.accessToken;
-    
-    const setCookieHeader = response.headers.get('set-cookie');
-    refreshCookie = setCookieHeader ? setCookieHeader.split(';')[0] : '';
-
 
     assert.ok(accessToken, 'Login did not return an accessToken');
 }

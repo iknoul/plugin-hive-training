@@ -1,4 +1,3 @@
-import { GraphQLError } from 'graphql';
 import { checkLimit } from '../validators/graphql-limit-validatoin.js';
 import { updateOrder } from '../../repositories/order.repository.js';
 import { createOrder, findOrderById, getAllOrders } from '../../services/order.service.js';
@@ -41,7 +40,7 @@ export const orderResolvers = {
         seller: async (item, _args, context) => {
             const rawSellerId = Number(item.sellerId ?? item.seller_id);
 
-            if (rawSellerId == null) {
+            if (rawSellerId === null) {
                 return null;
             }
 
@@ -63,8 +62,8 @@ export const orderResolvers = {
     },
 
     Mutation: {
-        updateOrderStatus: async (_, { id, status }) => {
-            requireAdmin(rest);
+        updateOrderStatus: async (_, { id, status }, ctx) => {
+            requireAdmin(ctx);
             validateReqBody({ id, })
 
             const updatedOrder = await updateOrder(id, { status });
@@ -80,12 +79,9 @@ export const orderResolvers = {
                 requireAdmin(rest);
                 validateReqBody({ input })
 
-                try {
-                    const { order } = await createOrder(input, idempotencyKey); // isReplay is available if you want a header
-                    return order;
-                } catch (err) {
-                    throw err;
-                }
+                const { order } = await createOrder(input, idempotencyKey); // isReplay is available if you want a header
+                return order;
+               
             },
         },
 };

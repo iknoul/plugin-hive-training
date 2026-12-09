@@ -1,7 +1,5 @@
 import { ADAPTERS } from '../integrations/carriers/index.js';
 import { HttpError } from '../lib/http-error.js';
-
-import { findQuoteByIdForSeller } from '../repositories/shipping-quote.repository.js';
 import {
     reserveShipmentBooking,
     markShipmentBooked,

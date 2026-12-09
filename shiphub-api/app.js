@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import { requestLogger } from './middleware/request-logging.js';
 import { createErrorHandler } from './middleware/error-handler.js';
 import routes from './routes/index.js';

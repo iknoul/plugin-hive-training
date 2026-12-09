@@ -13,20 +13,25 @@ export const carrierResolvers = {
             requireRole(ctx, ['SELLER']);
             validateReqBody({ id })
 
-            return getCarrierShipmentById({
-                shipmentId: id,
-                sellerId: ctx.user.sellerId,
-            });
+            /* upcoming task**/
+            
+            // return getCarrierShipmentById({
+            //     shipmentId: id,
+            //     sellerId: ctx.user.sellerId,
+            // });
+            return ({})
         },
 
         carrierShipmentByItem: async (_, { itemId }, ctx) => {
             requireRole(ctx, ['SELLER']);
             validateReqBody({ itemId })
 
-            return getCarrierShipmentByItem({
-                itemId,
-                sellerId: ctx.user.sellerId,
-            });
+            /* upcoming task**/
+
+            // return getCarrierShipmentByItem({
+            //     itemId,
+            //     sellerId: ctx.user.sellerId,
+            // });
         },
     }, 
 
