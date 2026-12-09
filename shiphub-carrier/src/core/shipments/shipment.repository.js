@@ -1,11 +1,7 @@
 
 import { randomUUID } from "node:crypto";
-
 import { getPostgresPool } from "../../config/postgres.js";
-
-import {
-    getTrackingProfile
-} from "../../config/tracking-config.js";
+import { getTrackingProfile } from "../../config/tracking-config.js";
 
 import {
     getTrackingDescription,
@@ -13,9 +9,7 @@ import {
     getRandomTrackingDelay
 } from "../tracking/tracking.engine.js";
 
-import {
-    createShipmentFingerprint
-} from "../../shared/fingerprint.js";
+import { createShipmentFingerprint } from "../../shared/fingerprint.js";
 
 import { insertTrackingOutboxEvent } from "../webhooks/outbox.repository.js";
 

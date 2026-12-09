@@ -12,7 +12,7 @@ const WEBHOOK_SECRETS = {
 
 export function verifyCarrierSignature(req, res, next) {
     try {
-        const carrierCode = req.params.carrierCode?.toUpperCase();
+        const carrierCode = req.params.carrierCode?.toUpperCase() ?? req.body.carrier?.toUpperCase();
         const secret = WEBHOOK_SECRETS[carrierCode];
 
         if (!secret) {

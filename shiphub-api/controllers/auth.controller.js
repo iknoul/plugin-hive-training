@@ -65,10 +65,10 @@ export async function refreshController(req, res, next) {
         const refreshToken = readCookie(req, REFRESH_COOKIE);
 
         if (!refreshToken) {
-        return res.status(401).json({
-            success: false,
-            message: 'Refresh token is missing',
-        });
+            return res.status(401).json({
+                success: false,
+                message: 'Refresh token is missing',
+            });
         }
 
         const result = await refreshAccessToken(refreshToken);

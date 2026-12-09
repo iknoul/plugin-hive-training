@@ -5,11 +5,13 @@ import { purchaseShippingLabel } from '../../services/carrier-booking.service.js
 import {
     getShippingRatesForItem,
 } from '../../services/shipping-rate.service.js';
+import { validateReqBody } from '../../validators/req-body.validator.js';
 
 export const carrierResolvers = {
     Query: {
         carrierShipment: async (_, { id }, ctx) => {
             requireRole(ctx, ['SELLER']);
+            validateReqBody({ id })
 
             return getCarrierShipmentById({
                 shipmentId: id,
@@ -19,6 +21,7 @@ export const carrierResolvers = {
 
         carrierShipmentByItem: async (_, { itemId }, ctx) => {
             requireRole(ctx, ['SELLER']);
+            validateReqBody({ itemId })
 
             return getCarrierShipmentByItem({
                 itemId,
@@ -30,6 +33,7 @@ export const carrierResolvers = {
     Mutation: {
         getShippingRates: async (_, { input }, ctx) => {
             requireRole(ctx, ['SELLER']);
+            validateReqBody({ input })
         
             return await getShippingRatesForItem({
                 itemId: input.itemId,
@@ -39,6 +43,7 @@ export const carrierResolvers = {
 
         purchaseShippingLabel: async (_, { input }, ctx) => {
             requireRole(ctx, ['SELLER']);
+            validateReqBody({ input })
 
             return await purchaseShippingLabel({
                 quoteId: input.quoteId,

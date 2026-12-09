@@ -10,21 +10,25 @@ export const orderResolvers = {
         orders: async (_, {page, limit, ...rest}, ctx ) => {
 
             requireRole(ctx, ['ADMIN']);
+            validateReqBody(rest)
 
             checkLimit(limit)
             return await getAllOrders({...rest, page, limit})
         },
 
         order: async (_, { id }) => {
+            validateReqBody({ id })
             return await findOrderById(id)
         },
 
         shippedOrders: async (_, {page, limit, ...rest}) => {
             checkLimit(limit)
+            validateReqBody( rest )
             return await getAllOrders({filters:{...rest, status: 'Shipped'}, page, limit})
         },
 
         seller: async (_, { id }) => {
+            validateReqBody({ id })
             const {rows} = await getSellerById(id);
             return rows[0] || null
         },
@@ -32,7 +36,6 @@ export const orderResolvers = {
 
     OrderItem: {
         seller: async (item, _args, context) => {
-
             const rawSellerId = Number(item.sellerId ?? item.seller_id);
 
             if (rawSellerId == null) {
@@ -58,6 +61,8 @@ export const orderResolvers = {
 
     Mutation: {
         updateOrderStatus: async (_, { id, status }) => {
+            validateReqBody({ id, })
+
             const updatedOrder = await updateOrder(id, { status });
 
             if (!updatedOrder) {
@@ -70,6 +75,7 @@ export const orderResolvers = {
         createOrder: async (_parent, { input }, { idempotencyKey, ...rest }) => {
 
                 requireAdmin(rest);
+                validateReqBody({ input })
 
                 try {
                     const { order } = await createOrder(input, idempotencyKey); // isReplay is available if you want a header

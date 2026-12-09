@@ -116,17 +116,17 @@ export function useAsync<T, A extends unknown[]>(fn: (...args: A) => Promise<T>,
   }, []);
 
   // Query mode: re-run when the argument values change (or refetch() is called)
-  const key = auto ? JSON.stringify(auto) : null;
-  useEffect(() => {
-    if (key === null || !autoRef.current) {
-      setLoading(false);
-      return;
-    }
-    void run(...autoRef.current);
-    return () => {
-      latest.current++; // drop the in-flight response if args changed
-    };
-  }, [key, tick, run]);
+    const key = auto ? JSON.stringify(auto) : null;
+    useEffect(() => {
+            if (key === null || !autoRef.current) {
+            setLoading(false);
+            return;
+            }
+            void run(...autoRef.current);
+            return () => {
+            latest.current++; // drop the in-flight response if args changed
+        };
+    }, [key, tick, run]);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 

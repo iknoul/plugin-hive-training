@@ -151,8 +151,7 @@ export function calculateCarrierRates({
                 serviceCode,
                 amount,
                 currency: "INR",
-                estimatedDays:
-                    config.estimatedDays[zone]
+                estimatedDays: config.estimatedDays[zone]
             };
         }
     );
