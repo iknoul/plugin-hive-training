@@ -1,3 +1,4 @@
+import { logger } from '../lib/logger.js';
 import { handleCarrierWebhook } from '../services/carrier-webhook.service.js';
 
 export async function receiveCarrierWebhook(req, res, next) {
@@ -6,7 +7,6 @@ export async function receiveCarrierWebhook(req, res, next) {
             carrierCode: req.carrierCode,
             payload: req.body,
         });
-        console.log(result)
 
         return res.status(200).json({   
             success: true,
@@ -16,6 +16,7 @@ export async function receiveCarrierWebhook(req, res, next) {
             data: result,
         });
     } catch (error) {
+        logger.debug(error)
         next(error);
     }
 }

@@ -706,11 +706,9 @@ export async function applyCarrierWebhookEvent({
     }
 }
 
-export async function getQuoteBySellerAndQuoteId({sellerId, quoteId, fields}) {
-    const columns = fields?.length ? fields.join(', ') : '*';
-
+export async function getQuoteBySellerAndQuoteId({sellerId, quoteId}) {
     const query = `
-        SELECT ${columns}
+        SELECT *
         FROM shipping_quotes
         WHERE seller_id = $1
           AND quote_id = $2

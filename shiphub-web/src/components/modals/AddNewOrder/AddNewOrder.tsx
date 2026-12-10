@@ -95,22 +95,31 @@ export function AddNewOrder({ onClose, onCreated }: Readonly<Props>) {
 
     const errorFor = (field: Field) => errors[field] ?? serverErrors[field];
 
+    
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
 
         const found = validate(customer, items);
         setErrors(found);
+
         if (Object.keys(found).length > 0) return;
+
+        // Allow server errors to appear again for this submission
+        setClearedServerFields(new Set());
 
         const order = await create.run({
             customer: customer.trim(),
             priority,
-            items: items.map((item) => { return { item_id: item.item_id }}),
+            items: items.map((item) => ({
+                item_id: item.item_id,
+            })),
             idempotencyKey,
-            note: note.trim() || undefined
+            note: note.trim() || undefined,
         }, accessToken!);
+
         if (order) onCreated(order);
     };
+
 
     return (
         <Modal title="Add new order" onClose={onClose}>

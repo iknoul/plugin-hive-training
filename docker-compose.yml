@@ -89,6 +89,11 @@ services:
     secrets:
       - pg_root_pass
       - mongo_root_pass
+      - jwt_secret
+      - mock_express_api_key
+      - swift_post_api_key
+      - mock_express_webhook_secret
+      - swift_post_webhook_secret
     volumes:
       - ./shiphub-api:/app
       - /app/node_modules
@@ -156,7 +161,6 @@ services:
   mockcarrier-migrate:
     build:
       context: ./shiphub-carrier
-    container_name: mockcarrier-migrate
     command: npm run db:migrate
     environment:
       <<: *carrier-env
@@ -167,6 +171,7 @@ services:
       - mock_express_api_key
       - swift_post_api_key
       - mock_express_webhook_secret
+      - swift_post_webhook_secret
     depends_on:
       postgres:
         condition: service_healthy
@@ -176,7 +181,6 @@ services:
     build: ./shiphub-carrier
     environment:
       <<: *carrier-env
-    container_name: shiphub-carrier
     env_file:
       - ${CARRIER_ENV_FILE:-./shiphub-carrier/env/development.env}
     ports:
@@ -197,7 +201,6 @@ services:
     build: ./shiphub-carrier
     environment:
       <<: *carrier-env
-    container_name: shiphub-carrier-worker
     command: npm run worker
     env_file:
       - ${CARRIER_ENV_FILE:-./shiphub-carrier/env/development.env}
@@ -205,6 +208,8 @@ services:
       - pg_root_pass
       - mock_express_api_key
       - swift_post_api_key
+      - mock_express_webhook_secret 
+      - swift_post_webhook_secret
     depends_on:
       postgres:
         condition: service_healthy

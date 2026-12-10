@@ -4,8 +4,7 @@ import { getQuoteBySellerAndQuoteId } from "../repositories/shipment.repository.
 export async function validateSellerQuote({sellerId, quoteId}) {
     const quote = await getQuoteBySellerAndQuoteId({
         sellerId, 
-        quoteId, 
-        fields: [ 'seller_id' ] 
+        quoteId
     });
 
     if (!quote) {

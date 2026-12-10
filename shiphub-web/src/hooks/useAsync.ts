@@ -56,42 +56,60 @@ export function useAsync<T, A extends unknown[]>(
     }, []);
 
     /**
-     * Runs the function.
-     * Resolves to the result, or undefined if it failed.
+     * Executes a request with request ID and optional effect validity.
      */
-    const run = useCallback(async (...args: A): Promise<T | undefined> => {
-        const id = ++latest.current;
+    const execute = useCallback(
+        async (
+            id: number,
+            args: A,
+            isActive: () => boolean = () => true
+        ): Promise<T | undefined> => {
+            const isLatest = () =>
+                id === latest.current &&
+                mounted.current &&
+                isActive();
 
-        const isLatest = () =>
-            id === latest.current && mounted.current;
+            setLoading(true);
+            setError(null);
 
-        setLoading(true);
-        setError(null);
+            try {
+                const result = await fnRef.current(...args);
 
-        try {
-            const result = await fnRef.current(...args);
+                if (isLatest()) {
+                    setData(result);
+                }
 
-            if (isLatest()) {
-                setData(result);
+                return result;
+            } catch (err) {
+                if (isLatest()) {
+                    setError(
+                        err instanceof Error
+                            ? err
+                            : new Error('Request failed')
+                    );
+                }
+
+                return undefined;
+            } finally {
+                if (isLatest()) {
+                    setLoading(false);
+                }
             }
+        },
+        []
+    );
 
-            return result;
-        } catch (err) {
-            if (isLatest()) {
-                setError(
-                    err instanceof Error
-                        ? err
-                        : new Error('Request failed')
-                );
-            }
+    /**
+     * Mutation mode: manually execute a request.
+     */
+    const run = useCallback(
+        (...args: A): Promise<T | undefined> => {
+            const id = ++latest.current;
 
-            return undefined;
-        } finally {
-            if (isLatest()) {
-                setLoading(false);
-            }
-        }
-    }, []);
+            return execute(id, args);
+        },
+        [execute]
+    );
 
     // Query mode: rerun when argument values change.
     const key = auto == null ? null : JSON.stringify(auto);
@@ -100,17 +118,19 @@ export function useAsync<T, A extends unknown[]>(
         const args = autoRef.current;
 
         if (key === null || args == null) {
-            setLoading(false);
             return;
         }
 
-        void run(...args);
+        const requestId = ++latest.current;
+        let active = true;
+
+        void execute(requestId, args, () => active);
 
         return () => {
-            // Ignore the in-flight response if arguments change.
-            latest.current++;
+            // Invalidate this effect's request without mutating shared refs.
+            active = false;
         };
-    }, [key, tick, run]);
+    }, [key, tick, execute]);
 
     const refetch = useCallback(() => {
         setTick((current) => current + 1);

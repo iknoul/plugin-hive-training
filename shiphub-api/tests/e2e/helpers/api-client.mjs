@@ -28,6 +28,8 @@ export async function loginSeller() {
     accessToken = body.data.accessToken;
 
     assert.ok(accessToken, 'Login did not return an accessToken');
+
+    return { accessToken }
 }
 
 export async function graphql(query, variables = {}) {

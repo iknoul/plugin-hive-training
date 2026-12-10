@@ -255,7 +255,7 @@ export function loadConfig({ source = process.env } = {}) {
 
     // currenlty using same secrets for both carriers, 
     const webhook = {
-        enabled: true,
+        enabled: webhookEnabled,
         url: webhookUrl,
         secret: mockExpress_webhook_secret,
 

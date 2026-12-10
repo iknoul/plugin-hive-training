@@ -12,6 +12,7 @@ import {
     REFRESH_COOKIE,
 } from '../lib/cookie.js';
 import { HttpError } from '../lib/http-error.js';
+import { logger } from '../lib/logger.js';
 
 const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
 
@@ -54,7 +55,7 @@ export async function loginController(req, res, next) {
             },
         });
     } catch (error) {
-        console.log(error)
+        logger.debug(error)
         next(error);
     }
 }

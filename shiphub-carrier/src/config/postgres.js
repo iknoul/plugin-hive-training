@@ -62,12 +62,10 @@ export async function ensurePostgresDatabaseExists(database) {
 
     await client.connect();
     try {
-        console.log(database)
         const result = await client.query(
         'SELECT 1 FROM pg_database WHERE datname = $1',
         [database],
         );
-        console.log(result)
 
         if (result.rowCount === 0) {
         await client.query(`CREATE DATABASE "${database}"`);

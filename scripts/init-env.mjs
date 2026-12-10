@@ -7,20 +7,24 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SECRETS_DIR = path.join(ROOT_DIR, 'secrets');
 
 const SECRET_FILES = [
-    'pg_root_pass',
-    'mongo_root_pass',
+  'pg_root_pass', 'mongo_root_pass', 'jwt_secret',
+  'mock_express_api_key', 'swift_post_api_key',
+  'mock_express_webhook_secret', 'swift_post_webhook_secret',
 ];
 
 const ENV_MAPPINGS = [
-    { example: 'env/.development.env.example', target: 'env/.development.env.example' },
-    { example: 'env/.test.env.example', target: 'env/.test.env.example' },
-    { example: 'env/.production.env.example', target: 'env/.production.env.example' },
+    { example: 'env/development.env.example', target: 'env/development.env' },
+    { example: 'env/test.env.example', target: 'env/test.env' },
+    { example: 'env/production.env.example', target: 'env/production.env' },
 
-    { example: 'shiphub-carrier/env/.development.env.example', target: 'shiphub-carrier/env/.development.env.example' },
-    { example: 'shiphub-carrier/env/.test.env.example', target: 'shiphub-carrier/env/.test.env.example' },
-    { example: 'shiphub-carrier/env/.production.env.example', target: 'shiphub-carrier/env/.production.env.example' },
+    { example: 'shiphub-carrier/env/development.env.example', target: 'shiphub-carrier/env/development.env' },
+    { example: 'shiphub-carrier/env/test.env.example', target: 'shiphub-carrier/env/test.env' },
+    { example: 'shiphub-carrier/env/production.env.example', target: 'shiphub-carrier/env/production.env' },
 
-    { example: 'env/.env.example', target: 'shiphub-web/.env' },
+    { example: 'shiphub-web/.env.example', target: 'shiphub-web/.env' },
+
+    { example: 'env/e2e.env.example', target: 'env/.env.e2e' },
+
 ];
 
 function generatePassword(bytes = 18) {

@@ -10,3 +10,9 @@ shiphub/node_modules/
 
 !*.env.example
 !.env.example
+
+# Local curl cookie jar
+cookies.txt
+
+# TypeScript build artifacts
+*.tsbuildinfo

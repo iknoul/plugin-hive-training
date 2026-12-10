@@ -4,8 +4,11 @@
   "main": "index.js",
   "scripts": {
     "lint": "eslint .",
-    "test": "NODE_ENV=test node --test",
-    "start": "NODE_ENV=prod node server.js",
+
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:e2e": "node --env-file=./env/.env.e2e --test \"tests/e2e/*.e2e.test.mjs\"",
+
+    "start": "NODE_ENV=production node server.js",
     "dev": "nodemon -L -e js,mjs,json,graphql server.js",
 
     "docker:check": "docker build --check .",

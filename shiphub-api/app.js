@@ -2,7 +2,7 @@ import express from 'express';
 import { requestLogger } from './middleware/request-logging.js';
 import { createErrorHandler } from './middleware/error-handler.js';
 import routes from './routes/index.js';
-import { createHandler } from 'graphql-http/lib/use/express';;
+import { createHandler } from 'graphql-http/lib/use/express';
 import depthLimit from 'graphql-depth-limit';
 import { createContext } from './graphql/context.js';
 import { buildedSchema } from './graphql/index.js';

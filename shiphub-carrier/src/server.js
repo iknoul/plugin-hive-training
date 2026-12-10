@@ -50,7 +50,6 @@ async function main() {
 }
 
 main().catch(async (error) => {
-    console.dir(error)
     logger.error("Carrier API startup failed", {
         error: error.message
     });

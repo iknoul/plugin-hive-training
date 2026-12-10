@@ -8,6 +8,7 @@ import {
 import {
     syncOrderItemShipmentStatus,
 } from '../repositories/order.repository.js';
+import { normalizeCarrierWebhook } from '../integrations/carriers/adapters/webhook-adapter.js';
 
 const STATUS_MAP = {
     LABEL_CREATED: 'BOOKED',
@@ -27,34 +28,36 @@ export async function handleCarrierWebhook({
     carrierCode,
     payload,
 }) {
-    const data = payload?.data;
 
-    // 1. Validate the required event fields.
+    const normalizedEvent = normalizeCarrierWebhook(carrierCode, payload)
+
+
+    // 1. Validate the required normalizedEvent fields.
     if (
-        typeof payload.event_id !== 'string' ||
-        typeof data.reference !== 'string' ||
-        typeof data.current_status !== 'string' ||
-        typeof payload.occurred_at !== 'string'
+        typeof normalizedEvent.event_id !== 'string' ||
+        typeof normalizedEvent.reference !== 'string' ||
+        typeof normalizedEvent.current_status !== 'string' ||
+        typeof normalizedEvent.occurred_at !== 'string'
     ) {
         throw HttpError.badRequest('Invalid carrier webhook payload');
     }
 
-    if (!Number.isFinite(Date.parse(payload.occurred_at))) {
+    if (!Number.isFinite(Date.parse(normalizedEvent.occurred_at))) {
         throw HttpError.badRequest('Invalid event timestamp');
     }
 
-    const status = STATUS_MAP[payload.status.toUpperCase()];
+    const status = STATUS_MAP[normalizedEvent.status.toUpperCase()];
 
     if (!status) {
         throw HttpError.badRequest(
-            `Unsupported carrier status: ${payload.status}`
+            `Unsupported carrier status: ${normalizedEvent.status}`
         );
     }
 
     // 2. Find the shipment by our reference and the authenticated carrier.
     const shipment = await findShipmentByCarrierReference({
         carrierCode,
-        reference: data.reference,
+        reference: normalizedEvent.reference,
     });
 
     if (!shipment) {
@@ -63,31 +66,15 @@ export async function handleCarrierWebhook({
         throw HttpError.notFound('Shipment reference not found');
     }
 
-    console.log(shipment, "🔑")
     // 3. Verify that the carrier's IDs match, if already recorded.
     if (
         shipment.trackingNumber &&
-        data.trackingNumber &&
-        shipment.trackingNumber !== data.trackingNumber
+        normalizedEvent.trackingNumber &&
+        shipment.trackingNumber !== normalizedEvent.trackingNumber
     ) {
         throw HttpError.badRequest('Tracking number does not match shipment');
     }
 
-    const normalizedEvent = {
-        eventId: payload.event_id,
-        carrier: payload.carrier,
-        eventType: payload.event_type,
-        trackingNumber: payload.data?.tracking_number ?? null,
-        carrierShipmentId: payload.data?.carrier_shipment_id ?? null,
-        reference: payload.data?.reference ?? null,
-        status: payload.data?.current_status ?? null,
-        previousStatus: payload.data?.previous_status ?? null,
-        description: payload.data?.description ?? null,
-        location: payload.data?.location ?? null,
-        occurredAt: payload.occurred_at,
-    };
-
-    console.log(normalizedEvent, '✌️')
 
     // 4. Save the event and update ShipHub's shipment status.
     const result = await applyCarrierWebhookEvent({
@@ -95,8 +82,6 @@ export async function handleCarrierWebhook({
         event: normalizedEvent,
         status,
     });
-
-    console.log(result, '✌️')
 
     if (!result) {
         throw HttpError.notFound('Shipment not found');

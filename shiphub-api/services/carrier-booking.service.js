@@ -13,7 +13,7 @@ export async function purchaseShippingLabel({
     sellerId,
 }) {
 
-   validateSellerQuote({sellerId, quoteId})
+   await validateSellerQuote({sellerId, quoteId})
    
    const reservation = await reserveShipmentBooking({
         quoteId,

@@ -1,13 +1,12 @@
 import dotenv from 'dotenv';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
-const envPath = resolve(
-    process.cwd(),
-    'env',
-    `${nodeEnv}.env`
+const envPath = fileURLToPath(
+    new URL(`../../env/${nodeEnv}.env`, import.meta.url)
 );
 
 if (existsSync(envPath)) {
@@ -139,7 +138,10 @@ export function loadConfig({ source = process.env } = {}) {
         'development',
         ['development', 'test', 'production']
     );
-    const rawWebOrigin = String(sources.WEB_ORIGIN ?? '').trim();
+
+    const rawWebOrigin = string(sources.WEB_ORIGIN, 'http://localhost:5173');
+
+    const isProd = nodeEnv === 'production';
 
     let webOrigin = '';
 
@@ -177,7 +179,6 @@ export function loadConfig({ source = process.env } = {}) {
         }
     }
 
-    const isProd = nodeEnv === 'production';
     const host = string('HOST', '0.0.0.0');
     const port = integer('PORT', 3000);
     const logLevel = enumValue('LOG_LEVEL', 'info', ['debug', 'info', 'warn', 'error']);
@@ -297,6 +298,10 @@ export function loadConfig({ source = process.env } = {}) {
     };
 
     const mockCarrierScenario = string('MOCK_CARRIER_SCENARIO', '');
+
+    if (errors.length > 0) {
+        throw new ConfigValidationError(errors);
+    }
 
     return {
         nodeEnv,

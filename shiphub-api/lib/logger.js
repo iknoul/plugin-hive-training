@@ -2,9 +2,9 @@ import { config } from '../config/config.js';
 
 const LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
 
-const shouldLog = (level, nodeEnv) => {
+const shouldLog = (level) => {
     const currentLevel = LEVELS[config.logLevel] ?? LEVELS.info;
-    return LEVELS[level] >= currentLevel && nodeEnv ? nodeEnv === config.nodeEnv : true;
+    return LEVELS[level] >= currentLevel
 };
 
 export const logger = {
@@ -24,6 +24,8 @@ export const logger = {
         }
     },
     error: (...args) => {
-        console.error(`[ERROR] ${new Date().toISOString()}:`, ...args);
+        if (shouldLog('warn')) {
+            console.error(`[ERROR] ${new Date().toISOString()}:`, ...args);
+        }
     },
 };
