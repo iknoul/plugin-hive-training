@@ -56,8 +56,22 @@ jobs:
       - name: Run API unit tests
         run: npm test --prefix shiphub-api
 
-      - name: Run carrier unit tests
+      # Start Docker environment required by integration tests
+      - name: Start E2E Docker stack
+        run: npm run test:stack
+
+      # Run carrier tests against Docker services
+      - name: Run carrier tests
         run: npm test --prefix shiphub-carrier
+
+      # Run API E2E tests
+      - name: Run API E2E tests
+        run: npm run test:e2e
+
+      # Always clean up Docker containers
+      - name: Stop E2E Docker stack
+        if: always()
+        run: npm run test:down
 
       - name: Build frontend
         run: npm run build

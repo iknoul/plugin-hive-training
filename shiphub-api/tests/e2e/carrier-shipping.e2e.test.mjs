@@ -12,7 +12,8 @@ import {
 const BASE_URL = getApiUrl();
 
 const ITEM_ID = process.env.E2E_ITEM_ID;
-const FORBIDEN_ITEM = process.env.E2E_FORBIDEN_ITEM;
+
+const FORBIDEN_ITEM_ID = process.env.E2E_FORBIDDEN_ITEM_ID;
 
 const CARRIER_CODE = process.env.E2E_CARRIER_CODE ?? 'MOCK_EXPRESS';
 
@@ -204,53 +205,67 @@ const PURCHASE_LABEL = `
         });
     });
 
-    test('seller gets 403 / FORBIDDEN when requesting shipping rates for another seller item', async () => {
-        assert.ok(
-            FORBIDEN_ITEM,
-            'E2E_FORBIDDEN_ITEM_ID (or E2E_FORBIDEN_ITEM) is required'
-        );
+    
 
-        const { accessToken } = await loginSeller();
+test('seller cannot access another seller item when requesting shipping rates', async () => {
+    assert.ok(
+        FORBIDEN_ITEM_ID,
+        'E2E_FORBIDDEN_ITEM_ID is required'
+    );
 
-        const response = await fetch(`${BASE_URL}/graphql`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${accessToken}`,
-            },
-            body: JSON.stringify({
-                query: SHIPPING_RATES,
-                variables: {
-                    input: {
-                        itemId: FORBIDEN_ITEM,
-                    },
+    const { accessToken } = await loginSeller();
+
+    const response = await fetch(`${BASE_URL}/graphql`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+            query: SHIPPING_RATES,
+            variables: {
+                input: {
+                    itemId: FORBIDEN_ITEM_ID,
                 },
-            }),
-        });
+            },
+        }),
+    });
 
-        const body = await response.json();
+    const body = await response.json();
 
-        // Check HTTP status (403 if your server sets HTTP status, or 200 if standard GraphQL)
-        assert.ok(
-            response.status === 403 || response.status === 200,
-            `Unexpected HTTP status ${response.status}: ${JSON.stringify(body)}`
-        );
+    // Log actual response for debugging.
+    console.log('\n--- Forbidden Item Response ---');
+    console.log('HTTP Status:', response.status);
+    console.dir(body, { depth: null, colors: true });
+    console.log('--------------------------------\n');
 
-        // Verify GraphQL returned an error with FORBIDDEN / 403 code
-        assert.ok(
-            Array.isArray(body.errors) && body.errors.length > 0,
-            `Expected GraphQL errors for forbidden item, got: ${JSON.stringify(body)}`
-        );
+    // GraphQL may return HTTP 200 even when the operation fails.
+    assert.equal(
+        response.status,
+        200,
+        `Unexpected HTTP status: ${response.status}`
+    );
 
-        const firstError = body.errors[0];
-        const errorCode = firstError.extensions?.code ?? firstError.extensions?.status;
+    // Verify that GraphQL returned an error.
+    assert.ok(
+        Array.isArray(body.errors) && body.errors.length > 0,
+        `Expected GraphQL errors, got: ${JSON.stringify(body)}`
+    );
 
-        assert.ok(
-            response.status === 403 ||
-                errorCode === 'FORBIDDEN' ||
-                errorCode === 403 ||
-                /forbidden|not authorized|permission/i.test(firstError.message),
-            `Expected FORBIDDEN / 403 error, got: ${JSON.stringify(firstError)}`
-        );
+    // Verify the exact authorization error message.
+    assert.equal(
+        body.errors[0].message,
+        'Item not found or does not belong to this seller',
+        'Expected unauthorized item access to be rejected'
+    );
+
+    // Verify no data was returned.
+    assert.equal(
+        body.data,
+        null,
+        'Expected null data for unauthorized item access'
+    );
 });
+
+
 

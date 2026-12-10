@@ -27,7 +27,6 @@ export const carrierResolvers = {
                     quoteId: "string",
                     idempotencyKey: "string",
                 },
-                required: ["quoteId", "sellerId"],
             });
 
             return await purchaseShippingLabel({

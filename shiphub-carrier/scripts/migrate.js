@@ -1,110 +1,37 @@
-
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
 
-import { config } from '../src/config/env.js';
+import {
+    ensurePostgresDatabaseExists,
+    getPostgresPool,
+    disconnectFromPostgres,
+} from '../src/config/postgres.js';
+
 import { logger } from '../src/shared/logger.js';
-
-const { Client } = pg;
+import { config } from '../src/config/env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
+const MIGRATIONS_DIR = path.join(__dirname, '../migrations');
 
-const MIGRATION_LOCK_ID = 781234567;
-
-async function ensurePostgresDatabaseExists(database) {
-    const adminUrl = new URL(config.postgresUri);
-    adminUrl.pathname = '/postgres';
-
-    const client = new Client({
-        connectionString: adminUrl.toString(),
-        application_name: 'mockcarrier-migrate-init',
-        connectionTimeoutMillis: 5_000,
-    });
-
-    await client.connect();
-
-    try {
-        const result = await client.query(
-            'SELECT 1 FROM pg_database WHERE datname = $1',
-            [database]
-        );
-
-        if (result.rowCount === 0) {
-            await client.query(`CREATE DATABASE "${database}"`);
-            logger.info(`Created PostgreSQL database "${database}"`);
-        }
-    } finally {
-        await client.end();
-    }
-}
-
-/**
- * Creates the migration tracking table and handles databases
- * created with the previous `filename` column.
- */
-async function ensureMigrationTable(client) {
-    await client.query(`
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            version VARCHAR(255) PRIMARY KEY,
-            applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-    `);
-
-    // Check whether the legacy column exists.
-    const { rows } = await client.query(`
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = current_schema()
-          AND table_name = 'schema_migrations'
-          AND column_name IN ('filename', 'version');
-    `);
-
-    const columns = new Set(rows.map((row) => row.column_name));
-
-    if (columns.has('filename') && !columns.has('version')) {
-        await client.query(`
-            ALTER TABLE schema_migrations
-            RENAME COLUMN filename TO version;
-        `);
-
-        logger.info(
-            'Migrated schema_migrations.filename to schema_migrations.version'
-        );
-    } else if (columns.has('filename') && columns.has('version')) {
-        throw new Error(
-            'schema_migrations contains both filename and version columns. ' +
-            'Manual migration reconciliation is required.'
-        );
-    } else if (!columns.has('version')) {
-        throw new Error(
-            'schema_migrations does not contain a recognized tracking column'
-        );
-    }
-}
+const MIGRATION_LOCK_ID = 748392;
 
 async function runMigrations() {
     const database = config.postgres.database;
 
-    // 1. Ensure the configured database exists.
+    // 1. Ensure the database exists.
     await ensurePostgresDatabaseExists(database);
 
-    // 2. Connect only after database creation.
-    const client = new Client({
-        connectionString: config.postgresUri,
-        application_name: 'mockcarrier-migrate',
-    });
+    // 2. Use the same pool configuration as the application.
+    const pool = getPostgresPool(database);
 
-    await client.connect();
+    // 3. Acquire a dedicated connection for the entire migration process.
+    const client = await pool.connect();
 
     let lockAcquired = false;
 
     try {
-        logger.info(`Connected to PostgreSQL database "${database}"`);
-
-        // Prevent concurrent migration runners.
+        // Prevent concurrent migration processes.
         await client.query(
             'SELECT pg_advisory_lock($1)',
             [MIGRATION_LOCK_ID]
@@ -112,8 +39,12 @@ async function runMigrations() {
 
         lockAcquired = true;
 
-        // Create or upgrade the migration tracking table.
-        await ensureMigrationTable(client);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version VARCHAR(255) PRIMARY KEY,
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        `);
 
         const { rows } = await client.query(
             'SELECT version FROM schema_migrations'
@@ -122,7 +53,7 @@ async function runMigrations() {
         const applied = new Set(rows.map((row) => row.version));
 
         const files = (await fs.readdir(MIGRATIONS_DIR))
-            .filter((file) => /^\d+_.+\.sql$/.test(file))
+            .filter((file) => file.endsWith('.sql'))
             .sort();
 
         for (const file of files) {
@@ -131,15 +62,7 @@ async function runMigrations() {
                 continue;
             }
 
-            const filePath = path.resolve(MIGRATIONS_DIR, file);
-
-            // Restore the migration directory path-traversal guard.
-            if (path.dirname(filePath) !== MIGRATIONS_DIR) {
-                throw new Error(
-                    `Migration file is outside the migrations directory: ${file}`
-                );
-            }
-
+            const filePath = path.join(MIGRATIONS_DIR, file);
             const sql = await fs.readFile(filePath, 'utf8');
 
             logger.info(`Applying migration: ${file}`);
@@ -156,13 +79,11 @@ async function runMigrations() {
 
                 await client.query('COMMIT');
 
-                applied.add(file);
-
                 logger.info(`Successfully applied: ${file}`);
             } catch (error) {
                 await client.query('ROLLBACK');
 
-                logger.error(`Failed on migration ${file}: ${error}`);
+                logger.error(`Failed on migration ${file}:`, error);
                 throw error;
             }
         }
@@ -173,22 +94,33 @@ async function runMigrations() {
                     'SELECT pg_advisory_unlock($1)',
                     [MIGRATION_LOCK_ID]
                 );
-            } catch {
-                // Connection may already be unavailable.
+            } catch (error) {
+                logger.error('Failed to release migration lock:', error);
             }
         }
 
-        await client.end();
+        client.release();
     }
 }
 
 async function main() {
     try {
+        logger.info('Starting mock-carrier PostgreSQL migrations', {
+            host: config.postgres.host,
+            port: config.postgres.port,
+            database: config.postgres.database,
+            user: config.postgres.user,
+            passwordConfigured: Boolean(config.postgres.password),
+        });
+
         await runMigrations();
-        logger.info('All carrier PostgreSQL migrations completed.');
+
+        logger.info('All mock-carrier PostgreSQL migrations completed.');
     } catch (error) {
-        logger.error('Carrier PostgreSQL migration failed:', error);
+        logger.error('Mock-carrier PostgreSQL migration failed:', error);
         process.exitCode = 1;
+    } finally {
+        await disconnectFromPostgres();
     }
 }
 

@@ -25,7 +25,7 @@ x-api-env: &api-env
 x-carrier-env: &carrier-env
   PGHOST: postgres
   PGPORT: 5432
-  PGDATABASE: mock_carrier
+  CARRIER_PGDATABASE: mock_carrier
   PG_ROOT_USER: shiphub
   PG_ROOT_PASS_FILE: /run/secrets/pg_root_pass
 
