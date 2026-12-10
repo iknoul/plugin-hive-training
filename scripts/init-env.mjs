@@ -24,6 +24,8 @@ const ENV_MAPPINGS = [
     { example: 'shiphub-web/.env.example', target: 'shiphub-web/.env' },
 
     { example: 'env/e2e.env.example', target: 'env/.env.e2e' },
+    { example: 'env/test.env', target: 'env/test.env.example' },
+
 
 ];
 
