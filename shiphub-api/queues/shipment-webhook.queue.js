@@ -3,19 +3,28 @@ import {
     SendMessageCommand,
     ReceiveMessageCommand,
     DeleteMessageCommand,
+    ChangeMessageVisibilityCommand,
 } from '@aws-sdk/client-sqs';
 
 import { sqsClient as sqs } from '../config/aws.js';
 
 const QUEUE_URL = process.env.SHIPMENT_WEBHOOK_QUEUE_URL;
 
-export async function publishShipmentWebhook(event) {
-    const command = new SendMessageCommand({
-        QueueUrl: QUEUE_URL,
-        MessageBody: JSON.stringify(event),
-    });
+function assertQueueUrl() {
+    if (!QUEUE_URL) {
+        throw new Error('SHIPMENT_WEBHOOK_QUEUE_URL is not configured');
+    }
+}
 
-    const result = await sqs.send(command);
+export async function publishShipmentWebhook(event) {
+    assertQueueUrl();
+
+    const result = await sqs.send(
+        new SendMessageCommand({
+            QueueUrl: QUEUE_URL,
+            MessageBody: JSON.stringify(event),
+        })
+    );
 
     return {
         messageId: result.MessageId,
@@ -25,14 +34,29 @@ export async function publishShipmentWebhook(event) {
 export async function receiveShipmentWebhooks({
     maxMessages = 1,
     waitTimeSeconds = 20,
-    visibilityTimeout = 30,
+    visibilityTimeout = 120,
     abortSignal,
 } = {}) {
+    assertQueueUrl();
+
     const command = new ReceiveMessageCommand({
         QueueUrl: QUEUE_URL,
-        MaxNumberOfMessages: Math.min(maxMessages, 10),
-        WaitTimeSeconds: waitTimeSeconds,
-        VisibilityTimeout: visibilityTimeout,
+        MaxNumberOfMessages: Math.max(
+            1,
+            Math.min(Math.floor(maxMessages), 10)
+        ),
+        WaitTimeSeconds: Math.max(
+            0,
+            Math.min(Math.floor(waitTimeSeconds), 20)
+        ),
+        VisibilityTimeout: Math.max(
+            0,
+            Math.min(Math.floor(visibilityTimeout), 43200)
+        ),
+        AttributeNames: [
+            'ApproximateReceiveCount',
+            'SentTimestamp',
+        ],
         MessageAttributeNames: ['All'],
     });
 
@@ -44,6 +68,8 @@ export async function receiveShipmentWebhooks({
 }
 
 export async function acknowledgeShipmentWebhook(receiptHandle) {
+    assertQueueUrl();
+
     if (!receiptHandle) {
         throw new Error('SQS receipt handle is required');
     }
@@ -52,6 +78,28 @@ export async function acknowledgeShipmentWebhook(receiptHandle) {
         new DeleteMessageCommand({
             QueueUrl: QUEUE_URL,
             ReceiptHandle: receiptHandle,
+        })
+    );
+}
+
+export async function changeShipmentWebhookVisibility(
+    receiptHandle,
+    visibilityTimeout
+) {
+    assertQueueUrl();
+
+    if (!receiptHandle) {
+        throw new Error('SQS receipt handle is required');
+    }
+
+    await sqs.send(
+        new ChangeMessageVisibilityCommand({
+            QueueUrl: QUEUE_URL,
+            ReceiptHandle: receiptHandle,
+            VisibilityTimeout: Math.max(
+                0,
+                Math.min(Math.floor(visibilityTimeout), 43200)
+            ),
         })
     );
 }

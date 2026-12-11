@@ -4,37 +4,103 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
     receiveShipmentWebhooks,
     acknowledgeShipmentWebhook,
+    changeShipmentWebhookVisibility,
 } from '../queues/shipment-webhook.queue.js';
 
-import {
-    processShipmentWebhook,
-} from '../services/shipment-webhook-processor.service.js';
-
+import { processShipmentWebhook } from '../services/shipment-webhook-processor.service.js';
 import { logger } from '../lib/logger.js';
+
+function getRetryDelay(receiveCount) {
+    const attempt = Math.max(1, Number(receiveCount) || 1);
+
+    // 10, 20, 40, 80, 120, 120...
+    return Math.min(10 * (2 ** (attempt - 1)), 120);
+}
 
 export function startShipmentWebhookWorker({
     concurrency = Number(
         process.env.SHIPMENT_WEBHOOK_CONCURRENCY ?? 3
     ),
-    visibilityTimeout = 30,
+    visibilityTimeout = 120,
 } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) {
-        throw new TypeError(
-            'Invalid shipment webhook concurrency'
-        );
+        throw new Error('Worker concurrency must be a positive integer');
     }
 
     if (
         !Number.isInteger(visibilityTimeout) ||
-        visibilityTimeout < 1
+        visibilityTimeout < 1 ||
+        visibilityTimeout > 43200
     ) {
-        throw new TypeError(
-            'Invalid SQS visibility timeout'
-        );
+        throw new Error('Invalid SQS visibility timeout');
     }
 
     const controller = new AbortController();
     const { signal } = controller;
+
+    async function processMessage(message, workerNumber) {
+        const receiveCount = Number(
+            message.Attributes?.ApproximateReceiveCount ?? 1
+        );
+
+        try {
+            if (!message.Body || !message.ReceiptHandle) {
+                throw new Error('Invalid SQS message structure');
+            }
+
+            const payload = JSON.parse(message.Body);
+
+            const result = await processShipmentWebhook(payload);
+
+            // Acknowledge only after processing succeeds.
+            await acknowledgeShipmentWebhook(message.ReceiptHandle);
+
+            logger.info('Shipment webhook acknowledged', {
+                worker: workerNumber,
+                messageId: message.MessageId,
+                eventId: result.eventId,
+                shipmentId: result.shipmentId,
+                duplicate: result.duplicate,
+                receiveCount,
+            });
+        } catch (error) {
+            logger.error('Shipment webhook processing failed', {
+                worker: workerNumber,
+                messageId: message.MessageId,
+                receiveCount,
+                error: error.message,
+            });
+
+            // Do not delete failed messages.
+            // Let SQS retry and apply its configured DLQ redrive policy.
+            if (message.ReceiptHandle) {
+                try {
+                    const retryDelay = getRetryDelay(receiveCount);
+
+                    await changeShipmentWebhookVisibility(
+                        message.ReceiptHandle,
+                        retryDelay
+                    );
+
+                    logger.info('Shipment webhook retry scheduled', {
+                        worker: workerNumber,
+                        messageId: message.MessageId,
+                        receiveCount,
+                        retryDelaySeconds: retryDelay,
+                    });
+                } catch (visibilityError) {
+                    logger.error(
+                        'Failed to change shipment webhook visibility',
+                        {
+                            worker: workerNumber,
+                            messageId: message.MessageId,
+                            error: visibilityError.message,
+                        }
+                    );
+                }
+            }
+        }
+    }
 
     async function workerLoop(workerNumber) {
         while (!signal.aborted) {
@@ -49,65 +115,20 @@ export function startShipmentWebhookWorker({
                 for (const message of messages) {
                     if (signal.aborted) break;
 
-                    try {
-                        if (!message.Body || !message.ReceiptHandle) {
-                            throw new Error(
-                                'Invalid SQS message structure'
-                            );
-                        }
-
-                        const payload = JSON.parse(message.Body);
-
-                        const result = await processShipmentWebhook(
-                            payload
-                        );
-
-                        // Delete only after both databases succeed.
-                        await acknowledgeShipmentWebhook(
-                            message.ReceiptHandle
-                        );
-
-                        logger.info(
-                            'Shipment webhook acknowledged',
-                            {
-                                worker: workerNumber,
-                                messageId: message.MessageId,
-                                eventId: result.eventId,
-                                shipmentId: result.shipmentId,
-                                duplicate: result.duplicate,
-                            }
-                        );
-                    } catch (error) {
-                        // Never delete failed messages.
-                        // SQS will retry and eventually move
-                        // repeatedly failing messages to the DLQ.
-                        logger.error(
-                            'Shipment webhook processing failed',
-                            {
-                                worker: workerNumber,
-                                messageId: message.MessageId,
-                                receiveCount:
-                                    message.Attributes?.ApproximateReceiveCount,
-                                error: error.message,
-                            }
-                        );
-                    }
+                    await processMessage(message, workerNumber);
                 }
             } catch (error) {
                 if (signal.aborted) break;
 
-                logger.error(
-                    'Shipment webhook polling failed',
-                    {
-                        worker: workerNumber,
-                        error: error.message,
-                    }
-                );
+                logger.error('Shipment webhook polling failed', {
+                    worker: workerNumber,
+                    error: error.message,
+                });
 
                 try {
                     await sleep(1000, undefined, { signal });
                 } catch {
-                    // Expected during shutdown.
+                    // Worker is shutting down.
                 }
             }
         }
