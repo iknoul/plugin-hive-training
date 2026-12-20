@@ -2,7 +2,6 @@ import express from 'express';
 import { correlationId } from './core/middleware/correlation-id.js';
 import { requestLogger } from './core/middleware/request-logging.js';
 import { createErrorHandler } from './core/middleware/error-handler.js';
-import routes from './routes/index.js';
 import internalRoutes from './routes/internal.route.js';
 import { createHandler } from 'graphql-http/lib/use/express';
 import depthLimit from 'graphql-depth-limit';
@@ -10,7 +9,10 @@ import { createContext } from './graphql/context.js';
 import { buildedSchema } from './graphql/index.js';
 import { securityHeaders } from './core/security/web-security.js';
 import { notFoundHandler } from './core/middleware/notFound.js';
-import { authenticate } from './modules/auth/index.js';
+import { authRouter, authenticate } from './modules/auth/index.js';
+import { carrierWebhookRouter } from './modules/shipments/index.js';
+import { sellerDashboardRouter, sellerSearchRouter } from './modules/sellers/index.js';
+import { authorize } from './core/middleware/authorization.js';
 import { authLimiter, graphqlLimiter, webhookLimiter } from './core/security/rate-limit.js';
 import { logger } from './core/observability/logger.js';
 import { captureRoute, metricsHandler, recordGraphqlOperation } from './core/observability/metrics.js';
@@ -65,8 +67,12 @@ export function createApp() {
         })
     );
 
-    // API routes
-    app.use('/', routes);
+    // REST routes
+    app.use('/auth', authRouter);
+    app.use('/webhooks', carrierWebhookRouter);
+    app.use('/dashboard', authenticate, authorize('SELLER'), sellerDashboardRouter);
+    // Seller search endpoints (shipments and order items), required by the project brief.
+    app.use('/search', authenticate, authorize('SELLER'), sellerSearchRouter);
 
     // Error handling
     app.use(notFoundHandler);

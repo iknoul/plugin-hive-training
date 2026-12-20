@@ -1,5 +1,5 @@
-import { findSellersByIds } from "../repositories/seller.repositories.js";
-import { findShipmentsByItemIds } from "../repositories/shipment.repository.js";
+import { findSellersByIds } from "../modules/sellers/index.js";
+import { findShipmentsByItemIds } from "../modules/shipments/index.js";
 
 export async function batchSellers(ids) {
     const sellers = await findSellersByIds(ids);

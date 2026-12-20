@@ -1,4 +1,4 @@
-import { checkLimit } from '../../graphql/validators/graphql-limit-validatoin.js';
+import { checkLimit } from '../../core/http/check-limit.js';
 import { getAllItems } from './item.service.js';
 import { requireAuth } from '../../core/security/guards.js';
 import { validateReqBody } from '../../core/http/req-body.validator.js';

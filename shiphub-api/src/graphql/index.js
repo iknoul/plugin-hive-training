@@ -1,21 +1,29 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { buildSchema } from 'graphql';
-import { orderResolvers } from '../modules/orders/index.js';
-import { ItemResolvers } from '../modules/items/index.js';
-import { SellerResolver } from './resolvers/seller-resolver.js';
-import { carrierResolvers } from '../modules/carriers/index.js';
-import { shipmentResolvers } from './resolvers/shipment-resolver.js';
-import { mergeResolvers } from '../utils/merge-resolvers.js';
+import { orderResolvers, orderTypeDefs } from '../modules/orders/index.js';
+import { ItemResolvers, itemTypeDefs } from '../modules/items/index.js';
+import { sellerResolvers, sellerTypeDefs } from '../modules/sellers/index.js';
+import { carrierResolvers, carrierTypeDefs } from '../modules/carriers/index.js';
+import { shipmentResolvers, shipmentTypeDefs } from '../modules/shipments/index.js';
+import { mergeResolvers } from './merge-resolvers.js';
 
-const schemaPath = new URL('./schema/schema.graphql', import.meta.url);
-const schemaText = readFileSync(fileURLToPath(schemaPath), 'utf8');
-const schema = buildSchema(schemaText);
+// base.graphql holds the shared types and the empty Query and Mutation roots;
+// each module extends them with its own fields.
+const baseTypeDefs = readFileSync(new URL('./schema/base.graphql', import.meta.url), 'utf8');
+
+const schema = buildSchema([
+  baseTypeDefs,
+  orderTypeDefs,
+  itemTypeDefs,
+  sellerTypeDefs,
+  carrierTypeDefs,
+  shipmentTypeDefs,
+].join('\n'));
 
 const resolvers = mergeResolvers(
   orderResolvers,
   ItemResolvers,
-  SellerResolver,
+  sellerResolvers,
   carrierResolvers,
   shipmentResolvers
 );

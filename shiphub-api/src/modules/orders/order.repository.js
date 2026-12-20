@@ -154,7 +154,7 @@ export async function syncOrderItemShipmentStatus({
     sellerId,
     itemStatus,
 }) {
-    // itemStatus is already a rigid item status (constants/item-status.js).
+    // itemStatus is already a rigid item status (item-status.js).
     if (!itemStatus) return null;
 
     const order = await Order.findOne({

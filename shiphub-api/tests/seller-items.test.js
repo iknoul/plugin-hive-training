@@ -27,7 +27,7 @@ mock.module('../src/modules/orders/index.js', {
 const realOpenSearch = await import('../src/core/clients/opensearch.js');
 mock.module('../src/core/clients/opensearch.js', { namedExports: { ...realOpenSearch, isSearchEnabled: () => true } });
 
-const { getSellerItems, normalizeSellerItemFilters } = await import('../src/services/seller.service.js');
+const { getSellerItems, normalizeSellerItemFilters } = await import('../src/modules/sellers/seller.service.js');
 
 const reset = () => {
     calls.search.length = 0;

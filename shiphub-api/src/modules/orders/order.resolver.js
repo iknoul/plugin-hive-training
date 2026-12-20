@@ -1,4 +1,4 @@
-import { checkLimit } from '../../graphql/validators/graphql-limit-validatoin.js';
+import { checkLimit } from '../../core/http/check-limit.js';
 import { updateOrder, calculateOrderStatus } from './order.repository.js';
 import { createOrder, findOrderById, getAllOrders } from './order.service.js';
 import { requireAdmin, requireRole } from '../../core/security/guards.js';

@@ -9,7 +9,7 @@ import { connectToMongoDb, disconnectFromMongodb } from '../src/core/config/mong
 import { connectToPostgres, disconnectFromPostgres, postgresPool } from '../src/core/config/postgres.js';
 import { Order } from '../src/modules/orders/models/order.model.js';
 import { SHIPMENTS_INDEX, ensureShipmentsIndex, isSearchEnabled, osRequest } from '../src/core/clients/opensearch.js';
-import { toSearchDoc, upsertBody } from '../src/services/shipment-search.service.js';
+import { toSearchDoc, upsertBody } from '../src/modules/shipments/search/shipment-search.service.js';
 
 const BATCH = 500;
 

@@ -2,11 +2,10 @@
 import { connectToMongoDb, disconnectFromMongodb } from "./core/config/mongodb.js";
 import { connectToPostgres, disconnectFromPostgres } from "./core/config/postgres.js";
 
-import { startTrackingResultWorker} from './workers/tracking-result.worker.js';
+import { startTrackingResultWorker, getTrackingResultQueueAttributes } from './modules/shipments/index.js';
 
 import { logger, setLogService } from './core/observability/logger.js';
 import { initMetrics, registerQueueDepth, startMetricsServer } from './core/observability/metrics.js';
-import { getTrackingResultQueueAttributes } from './queues/tracking-result.queue.js';
 
 const SERVICE_NAME = process.env.SERVICE_NAME || 'shiphub-worker';
 const METRICS_PORT = Number(process.env.METRICS_PORT ?? 9464);

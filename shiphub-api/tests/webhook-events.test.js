@@ -11,21 +11,21 @@ let shipmentByReference;
 let applyResult;
 const syncCalls = [];
 
-mock.module('../src/repositories/shipment.repository.js', {
+mock.module('../src/modules/shipments/shipment.repository.js', {
     namedExports: {
         findShipmentByCarrierReference: async () => shipmentByReference,
         applyCarrierWebhookEvent: async () => applyResult,
     },
 });
 
-mock.module('../src/services/shipment-item-sync.service.js', {
+mock.module('../src/modules/shipments/shipment-item-sync.service.js', {
     namedExports: {
         syncItemFromShipment: async (shipment, options) => { syncCalls.push(options); },
     },
 });
 
 const queue = { messages: [], deleted: [], retried: [] };
-mock.module('../src/queues/tracking-result.queue.js', {
+mock.module('../src/modules/shipments/tracking/tracking-result.queue.js', {
     namedExports: {
         TRACKING_RESULT_QUEUE_URL: 'https://sqs.test/000/webhooks',
         receiveTrackingResults: async ({ abortSignal }) => {
@@ -39,14 +39,14 @@ mock.module('../src/queues/tracking-result.queue.js', {
 });
 
 let processImpl;
-const { processShipmentWebhook } = await import('../src/services/shipment-webhook-processor.service.js');
-mock.module('../src/services/shipment-webhook-processor.service.js', {
+const { processShipmentWebhook } = await import('../src/modules/shipments/tracking/shipment-webhook-processor.service.js');
+mock.module('../src/modules/shipments/tracking/shipment-webhook-processor.service.js', {
     namedExports: { processShipmentWebhook: (payload) => processImpl(payload) },
 });
 
-const { startTrackingResultWorker } = await import('../src/workers/tracking-result.worker.js');
+const { startTrackingResultWorker } = await import('../src/modules/shipments/tracking/tracking-result.worker.js');
 const { PermanentError } = await import('../src/core/errors/permanent-error.js');
-const { buildTrackingMessage } = await import('../src/contracts/tracking-event.contract.js');
+const { buildTrackingMessage } = await import('../src/modules/shipments/tracking/tracking-event.contract.js');
 const { normalizeCarrierWebhook } = await import('../src/modules/carriers/client/adapters/webhook-adapter.js');
 const { canSubscribeToOrder, orderRoom } = await import('../src/modules/orders/order-items.socket.js');
 

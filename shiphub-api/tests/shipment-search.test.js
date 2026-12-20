@@ -4,7 +4,7 @@ import './helpers/test-env.js';
 
 const {
     buildShipmentSearch, toSearchDoc, toMutableFields, upsertBody,
-} = await import('../src/services/shipment-search.service.js');
+} = await import('../src/modules/shipments/search/shipment-search.service.js');
 
 const shipment = {
     id: '3f2b7c1e-8a44-4d8e-9a55-1c2d3e4f5a6b',

@@ -12,7 +12,7 @@ mock.module('../src/core/config/s3.js', {
     },
 });
 
-const { uploadShipmentLabel, uploadShipmentManifest, labelKey, manifestKey } = await import('../src/utils/shipment-label.util.js');
+const { uploadShipmentLabel, uploadShipmentManifest, labelKey, manifestKey } = await import('../src/modules/shipments/labels/shipment-label.util.js');
 
 const SHIPMENT_ID = '0b9f6c1e-4a7d-4c1b-9a3e-2f5d8e7c6b10';
 

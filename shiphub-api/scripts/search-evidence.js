@@ -19,7 +19,7 @@ import { ORDERS_INDEX, ORDERS_MAPPING, isSearchEnabled, osRequest } from '../src
 import { OrderStatusView } from '../src/modules/orders/read-model/orderStatusView.model.js';
 import { buildSellerItemsQuery } from '../src/modules/orders/read-model/orderStatusView.queries.js';
 import { buildOrderSearch, searchOrders } from '../src/modules/orders/search/order-search.service.js';
-import { getSellerItems, normalizeSellerItemFilters } from '../src/services/seller.service.js';
+import { getSellerItems, normalizeSellerItemFilters } from '../src/modules/sellers/seller.service.js';
 
 if (!isSearchEnabled()) {
     console.log('OPENSEARCH_URL not set: nothing to show');
