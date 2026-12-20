@@ -53,7 +53,8 @@ How the log groups are set up:
 - **`mode: non-blocking`** means that if CloudWatch is slow, the app drops log
   lines from a 4 MB buffer instead of freezing on `stdout`. Availability wins
   over a complete log.
-- **Logs are already JSON** (`lib/logger.js`) with `correlationId`, `event` and
+- **Logs are already JSON** (`core/observability/logger.js` in the API,
+  `lib/logger.js` in the Tracking Service) with `correlationId`, `event` and
   `service`, so CloudWatch Logs Insights can query fields directly:
 
 ```
@@ -113,7 +114,7 @@ endpoint is used only by the container health check.
 
 ## 4. Traces (OPEN: D5)
 
-The services are instrumented with OpenTelemetry (`instrumentation.js`) and
+The services are instrumented with OpenTelemetry (`src/instrumentation.js`) and
 export OTLP over HTTP. In AWS, `OTEL_SDK_DISABLED=true` until D5.
 
 - **Recommendation:** the same ADOT sidecar receives OTLP on

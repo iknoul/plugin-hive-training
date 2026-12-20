@@ -51,7 +51,7 @@ npm run deploy:check:test   # the check itself catches what it should
 | Task definition | Kind | Image (ECR repo : tag) | CPU / MB | Port | Health check (in container) | Task role |
 |---|---|---|---|---|---|---|
 | `shiphub-api` | service | `shiphub-api:<sha>` (Dockerfile `prod`) | 512 / 1024 | 3000 | `GET :3000/health/live` | `shiphub-api-task` |
-| `shiphub-api-worker` | service | same image, `worker.js` | 256 / 512 | none | `GET :9464/metrics` | `shiphub-api-worker-task` |
+| `shiphub-api-worker` | service | same image, `src/worker.js` | 256 / 512 | none | `GET :9464/metrics` | `shiphub-api-worker-task` |
 | `shiphub-api-migrate` | one-off | same image, `db:migrate-pg && db:rebuild-view` | 256 / 512 | none | exits 0 | `shiphub-migrate-task` |
 | `shiphub-tracking-api` | service | `shiphub-tracking:<sha>` (`runtime`) | 256 / 512 | 3001 | `GET :3001/health/live` | `shiphub-tracking-api-task` |
 | `shiphub-tracking-worker` | service | same image, `src/worker.js` | 256 / 512 | none | `GET :9464/metrics` | `shiphub-tracking-worker-task` |

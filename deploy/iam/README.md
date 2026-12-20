@@ -15,8 +15,8 @@ Found by searching the code for AWS SDK commands
 
 | Task role | Used by | Policy | Allows | Why |
 |---|---|---|---|---|
-| `shiphub-api-task` | api | `task-role-api.json` | `sqs:SendMessage` + `GetQueueAttributes` on both queues; `s3:PutObject` + `GetObject` on the labels bucket | `queues/shipment-webhook.queue.js` publishes every event to both queues; `services/health.service.js` checks them; `utils/shipment-label.util.js` stores labels |
-| `shiphub-api-worker-task` | api-worker | `task-role-api-worker.json` | receive, delete, change visibility, attributes on `shiphub-shipment-webhook` | `queues/tracking-result.queue.js` |
+| `shiphub-api-task` | api | `task-role-api.json` | `sqs:SendMessage` + `GetQueueAttributes` on both queues; `s3:PutObject` + `GetObject` on the labels bucket | `modules/shipments/webhooks/shipment-webhook.queue.js` publishes every event to both queues; `modules/health/health.service.js` checks them; `modules/shipments/labels/shipment-label.util.js` stores labels |
+| `shiphub-api-worker-task` | api-worker | `task-role-api-worker.json` | receive, delete, change visibility, attributes on `shiphub-shipment-webhook` | `modules/shipments/tracking/tracking-result.queue.js` |
 | `shiphub-tracking-api-task` | tracking-api | `task-role-tracking-api.json` | `sqs:GetQueueAttributes` on `shiphub-shipment-tracking` | readiness check (`lib/health-checks.js`) |
 | `shiphub-tracking-worker-task` | tracking-worker | `task-role-tracking-worker.json` | receive, delete, change visibility, attributes on `shiphub-shipment-tracking` | `queues/tracking-event.queue.js` |
 | `shiphub-carrier-task` | carrier, carrier-worker | **no policy** | nothing | the mock carrier makes no AWS calls |
