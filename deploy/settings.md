@@ -27,6 +27,8 @@ not in this table.
 | `SWIFT_POST_API_KEY` | file `secrets/swift_post_api_key` | `/shiphub/prod/carrier/swift-post-api-key` | SecureString | api*, carrier* | new random value |
 | `MOCK_EXPRESS_WEBHOOK_SECRET` | file `secrets/mock_express_webhook_secret` | `/shiphub/prod/carrier/mock-express-webhook-secret` | SecureString | api*, carrier* | new random value; one secret per carrier |
 | `SWIFT_POST_WEBHOOK_SECRET` | file `secrets/swift_post_webhook_secret` | `/shiphub/prod/carrier/swift-post-webhook-secret` | SecureString | api*, carrier* | new random value, different from Mock Express's |
+| `ADMIN_PASSWORD` | not set (seeder default, laptop only) | `/shiphub/prod/demo/admin-password` | SecureString | api-demo-seed (Day 41 journey only) | new random value; the seeder refuses the Git default in production |
+| `SEED_SELLER_PASSWORD` | not set (`password1234`, laptop only) | `/shiphub/prod/demo/seller-password` | SecureString | api-demo-seed (Day 41 journey only) | new random value; the seeder refuses the Git default in production |
 | `WEB_ORIGIN` | `http://localhost:5173` | `/shiphub/prod/api/web-origin` | String | api* | `infra/shiphub.yml` parameter `WebOrigin` (`https://` only; placeholder until D6) |
 | `SHIPMENT_WEBHOOK_QUEUE_URL` | real SQS queue URL in `env/development.env` | `/shiphub/prod/sqs/webhook-queue-url` | String | api* | `infra/shiphub.yml` writes the URL of the existing queue `shiphub-queue` |
 | `SHIPMENT_TRACKING_QUEUE_URL` | real SQS queue URL in `env/development.env` | `/shiphub/prod/sqs/tracking-queue-url` | String | api*, tracking-* | `infra/shiphub.yml` writes the URL of the existing queue `tracking-result-queue` |

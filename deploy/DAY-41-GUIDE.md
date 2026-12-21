@@ -71,14 +71,24 @@ In api, tracking and carrier, `src/.../config/postgres.js`:
 It reuses your existing SQS queues (`shiphub-queue`, `tracking-result-queue`) and labels bucket.
 `npm run deploy:check` checks it against the task definitions.
 
-### Step 6. Scripts (Claude)
-In `deploy/scripts/`:
-- `deploy.sh`: build → push → register → migrate → check exit code → create services
-- `verify.sh`
-- `logs-query.sh`
-- `teardown.sh`
+### Step 6. Scripts (Claude) ✅ done
+In `deploy/scripts/`. Each script masks the account ID in everything it prints and saves,
+and writes every step's start and duration to `evidence/day-41/timings.log` for the runbook.
 
-### Step 7. Runbook and PR templates (Claude)
+| Script | What it does |
+|---|---|
+| `deploy.sh preflight` | login, Budget present, clean git tree, stack ready, every SSM name exists |
+| `deploy.sh build` | builds each image once for `linux/amd64`, tagged with the commit SHA, and pushes it |
+| `deploy.sh register` | runs `deploy:check`, then registers the 10 task definitions |
+| `deploy.sh migrate` | runs the 3 migrations one at a time, and stops unless each exits 0 |
+| `deploy.sh services` | creates the 6 services (circuit breaker and rollback on), waits until they are stable |
+| `deploy.sh seed` | one-off demo data for the journey, with its passwords read from SSM |
+| `deploy.sh break-ssm` / `fix-ssm` | the deliberate failure (step 25) and its fix |
+| `verify.sh services/targets/ready/internal/journey/logs/metrics/nothing-left` | the evidence for steps 18–24 and 27 |
+| `journey.mjs` | admin creates an order → seller buys a label → tracking history → carrier status update, all under one correlation ID |
+| `teardown.sh` | services → tasks → task definitions → stack → SSM parameters |
+
+### Step 7. Runbook and PR templates (Claude) ✅ done
 `evidence/day-41/runbook.md` and `evidence/day-41/PR.md`, with blanks for you to fill in.
 
 ### Step 8. Check that nothing broke (You)
@@ -148,9 +158,13 @@ put $P/carrier/mock-express-api-key        "$(openssl rand -hex 24)"
 put $P/carrier/swift-post-api-key          "$(openssl rand -hex 24)"
 put $P/carrier/mock-express-webhook-secret "$(openssl rand -hex 32)"
 put $P/carrier/swift-post-webhook-secret   "$(openssl rand -hex 32)"
+
+# Demo logins for the journey (deploy.sh seed). The seeders refuse their Git defaults in production.
+put $P/demo/admin-password                 "$(openssl rand -hex 16)"
+put $P/demo/seller-password                "$(openssl rand -hex 16)"
 ```
-That makes 9 SecureStrings. The other 5 parameters are Strings that the stack creates in step 13.
-Check that the 9 names exist. This lists names only, never values:
+That makes 11 SecureStrings. The other 5 parameters are Strings that the stack creates in step 13.
+Check that the 11 names exist. This lists names only, never values:
 ```sh
 aws ssm get-parameters-by-path --path /shiphub/prod --recursive --query "Parameters[].Name"
 ```
@@ -180,7 +194,7 @@ tick **I acknowledge that AWS CloudFormation might create IAM resources with cus
   the target group ARN, the ALB DNS name, the RDS endpoint and the Cloud Map ARNs. `deploy.sh` reads these by itself.
 - 📸 Screenshot the stack with `CREATE_COMPLETE` → `evidence/day-41/02-stack.png`.
 - Write down the time. **Billing per hour starts now.**
-- Now all 14 parameters exist: run the `get-parameters-by-path` command from step 12 again.
+- Now all 16 parameters exist: run the `get-parameters-by-path` command from step 12 again.
 
 If the stack fails, open **Events** and find the first `CREATE_FAILED`: its **Status reason** is the real AWS message.
 CloudFormation rolls back by itself. Delete the failed stack before trying again:
@@ -188,166 +202,183 @@ CloudFormation rolls back by itself. Delete the failed stack before trying again
 
 ## Phase 3: Deploy (about 45 min)
 
-### Step 14. Build and push the images (You)
-`deploy.sh build` does this. The commands it runs are:
+Each command prints `start` and `end` lines and records the duration in `evidence/day-41/timings.log`.
+All the output has the account ID replaced by `<account>`.
+
+### Step 14. Check, then build and push the images (You)
 ```sh
-export GIT_SHA=$(git rev-parse --short=12 HEAD)
-aws ecr get-login-password | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
-R=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
-docker buildx build --platform linux/amd64 --target prod    -t $R/shiphub-api:$GIT_SHA              --push shiphub-api
-docker buildx build --platform linux/amd64 --target runtime -t $R/shiphub-tracking:$GIT_SHA         --push shiphub-tracking
-docker buildx build --platform linux/amd64 --target migrate -t $R/shiphub-tracking-migrate:$GIT_SHA --push shiphub-tracking
-docker buildx build --platform linux/amd64                  -t $R/shiphub-carrier:$GIT_SHA          --push shiphub-carrier
+./deploy/scripts/deploy.sh preflight   # must end without ERROR
+./deploy/scripts/deploy.sh build       # about 5–10 min the first time
 ```
-Check in the Console: **ECR** → **Repositories** → each one has 1 image with the SHA tag, and **Tag immutability: Immutable**.
-📸 Screenshot → `evidence/day-41/03-ecr.png`.
+`build` builds each image once with `docker buildx build --platform linux/amd64`, tags it with the commit SHA,
+and pushes it. It refuses to run with uncommitted changes, so each image really is that commit.
+Check in the Console: **ECR** → **Repositories** → each has 1 image with the SHA tag, and **Tag immutability: Immutable**.
+📸 → `evidence/day-41/03-ecr.png` (the text version is `03-ecr.txt`).
 
 ### Step 15. Offline check, then register the task definitions (You)
 ```sh
-npm run deploy:check                # must print OK. Stop here if it fails.
-./deploy/scripts/deploy.sh register # fills in ${AWS_ACCOUNT_ID}/${GIT_SHA} and registers all 9
+./deploy/scripts/deploy.sh register    # runs npm run deploy:check first and stops if it fails
 ```
-Console: **ECS** → **Task definitions** shows 9 families `shiphub-*`, at revision 1.
+Console: **ECS** → **Task definitions** shows 10 families `shiphub-*`, at revision 1.
 
 ### Step 16. Run the migrations once (You)
 ```sh
-./deploy/scripts/deploy.sh migrate
+./deploy/scripts/deploy.sh migrate     # → 04-migrate.txt
 ```
-For each of `api-migrate`, `tracking-migrate` and `carrier-migrate`, the script:
-1. runs the task with `aws ecs run-task`
-2. waits with `aws ecs wait tasks-stopped`
-3. reads `containers[0].exitCode`
+The migrations are `api-migrate`, `tracking-migrate` and `carrier-migrate`. For each one, the script:
+1. runs the task
+2. waits until it stops
+3. prints its exit code and its last log lines
 
-**If any exit code is not 0, the script stops and creates no services.**
-To see why, go to **ECS → Clusters → shiphub → Tasks** → filter **Stopped** → click the task →
-**Stopped reason** and the **Logs** tab.
-📸 Screenshot the 3 stopped tasks with `Exit code 0` → `evidence/day-41/04-migrate.png`.
+**If one does not exit 0, the script stops and creates no services.**
+In the Console: **ECS → Clusters → shiphub → Tasks** → filter **Stopped** → click a task → **Stopped reason**, then the **Logs** tab.
+📸 Screenshot the 3 stopped tasks with `Exit code 0` → `04-migrate.png`.
 
-### Step 17. Create the services (You)
+### Step 17. Create the services, then the demo data (You)
 ```sh
-./deploy/scripts/deploy.sh services
+./deploy/scripts/deploy.sh services    # about 5–10 min
+./deploy/scripts/deploy.sh seed        # demo sellers, items and an admin, with the passwords from step 12
 ```
-The script creates 6 services with `deploymentCircuitBreaker {enable: true, rollback: true}`, then runs
-`aws ecs wait services-stable`, which takes about 5–10 min.
-Console: **ECS → Clusters → shiphub → Services**. All 6 should show **Desired 1 / Running 1** and
-**Last deployment: Completed**.
+`services` creates the 6 services with the circuit breaker and rollback on, waits until all are stable, and checks
+that each one's rollout is `COMPLETED` on this commit.
+Console: **ECS → Clusters → shiphub → Services** shows all 6 with **Desired 1 / Running 1** and **Last deployment: Completed**.
 
 ---
 
 ## Phase 4: Gather the evidence (about 1 h)
 
-Save command output with `| tee evidence/day-41/<name>.txt`, and mask the account ID with
-`sed "s/$AWS_ACCOUNT_ID/XXXXXXXXXXXX/g"`. `verify.sh` does both.
+Each `verify.sh` command saves its output to `evidence/day-41/`, with the account ID masked.
 
 ### Step 18. Tasks and rollouts (You)
 ```sh
-./deploy/scripts/verify.sh services   # → evidence/day-41/05-services.txt
+./deploy/scripts/verify.sh services    # → 05-services.txt
 ```
-📸 Console screenshot of the Services list → `05-services.png`.
+📸 The Console Services list → `05-services.png`.
 
 ### Step 19. ALB targets are healthy (You)
-**EC2** → left menu **Target Groups** → `shiphub-api` → **Targets** tab → status **healthy**.
-📸 → `06-targets.png`. `verify.sh targets` saves the same check as text.
+```sh
+./deploy/scripts/verify.sh targets     # → 06-targets.txt
+```
+Console: **EC2** → left menu **Target Groups** → `shiphub-api` → **Targets** tab → **healthy**. 📸 → `06-targets.png`.
 
 ### Step 20. Readiness shows every database (You)
 ```sh
-ALB=$(aws cloudformation describe-stacks --stack-name shiphub --query "Stacks[0].Outputs[?OutputKey=='AlbDnsName'].OutputValue" --output text)
-curl -s http://$ALB/health/ready | jq . | tee evidence/day-41/07-ready.json
+./deploy/scripts/verify.sh ready       # → 07-ready.txt
 ```
-postgres, mongo and sqs must all be `up`. For tracking and carrier, which are not public, `verify.sh` runs the check from inside the API task.
+It shows three things:
+- the api's `/health/ready` through the ALB, with postgres, mongo and sqs `up`
+- `tracking-api` and `carrier`, called from a short probe task inside the VPC (they are not public)
+- each service's `Connected to PostgreSQL` log line with `tls: TLSv1.3`
 
 ### Step 21. Internal paths are blocked from outside (You)
 ```sh
-for p in /internal/items/updated /metrics /internal/carriers/rates-changed; do
-  echo "$p → $(curl -s -o /dev/null -w '%{http_code}' http://$ALB$p)"
-done | tee evidence/day-41/08-internal-blocked.txt
+./deploy/scripts/verify.sh internal    # → 08-internal-blocked.txt
 ```
-Each one must return `404`.
+- `/internal*` and `/metrics*` return `404` through the ALB, for both GET and POST.
+- The tasks' own public IPs do not answer at all, because their security group allows only the ALB.
 
 ### Step 22. One journey through every service (You)
-1. Pick a correlation ID: `CID=day41-$(date +%s)`.
-2. Log in as a seller with `POST /auth/login`, sending the header `x-correlation-id: $CID`, and get the token.
-3. Create an order with the GraphQL `createOrder` mutation (same header).
-4. Book a shipment and generate the label: api → carrier → S3.
-5. The carrier service sends its webhook to the api → SQS → api-worker → tracking-api → tracking-worker.
+```sh
+./deploy/scripts/verify.sh journey     # → 09-journey.txt, and the ID in correlation-id.txt
+```
+1. The admin creates an order.
+2. The seller buys a MOCK_EXPRESS label: api → carrier, the label goes to S3, and events go to SQS.
+3. The tracking-worker stores the history, and the api reads it from tracking-api.
+4. The carrier-worker sends a status webhook to the api, and the api-worker processes it.
 
-`verify.sh journey` runs all of this. Save the output to `09-journey.txt`, with no tokens in it.
+The journey takes about 1–5 minutes. No password or token is printed.
 
 ### Step 23. CloudWatch Logs Insights: one ID across every service (You)
-1. Console → **CloudWatch** → left menu **Logs** → **Logs Insights**.
-2. **Select log groups**: tick all 6 service groups, `/shiphub/api`, `/shiphub/api-worker`,
-   `/shiphub/tracking-api`, `/shiphub/tracking-worker`, `/shiphub/carrier` and `/shiphub/carrier-worker`.
+```sh
+./deploy/scripts/verify.sh logs        # → 10-logs-insights.txt, with lines per log group
+```
+Do it once in the Console too, for the screenshot:
+1. **CloudWatch** → **Logs** → **Logs Insights**.
+2. Select the 6 log groups: `/shiphub/api`, `/shiphub/api-worker`, `/shiphub/tracking-api`, `/shiphub/tracking-worker`,
+   `/shiphub/carrier` and `/shiphub/carrier-worker`.
 3. Time range: **Last 1 hour**.
-4. Paste this query:
+4. Paste this query, with the ID from `evidence/day-41/correlation-id.txt`:
    ```
-   fields @timestamp, @log, service, event, correlationId, message
-   | filter correlationId = "day41-XXXXXXXXXX"
+   fields @timestamp, @log, service, event, message, @message
+   | filter correlationId = "day41-..." or @message like "day41-..."
    | sort @timestamp asc
+   | limit 500
    ```
-5. Click **Run query**. You should see lines from every service, ending in the **worker**.
-6. 📸 → `10-logs-insights.png`. Also save the query text in the PR.
+5. **Run query**. 📸 → `10-logs-insights.png`. Mask the account ID in the `@log` column.
 
 ### Step 24. AWS metrics baseline (You)
-**CloudWatch → Metrics → All metrics**. For each metric, pick it, set the period to **1 min**, open the
-**Graphed metrics** tab, and write down the average value:
+```sh
+./deploy/scripts/verify.sh metrics     # → 11-metrics-baseline.md
+```
+It averages the last 30 minutes for:
+- each ECS service: `CPUUtilization` and `MemoryUtilization`
+- the ALB: `RequestCount`, `TargetResponseTime` and 5XX errors
+- both SQS queues: messages sent, visible and age
 
-| Service | Namespace → metric |
-|---|---|
-| each ECS service | **ECS → ClusterName, ServiceName** → `CPUUtilization`, `MemoryUtilization` |
-| ALB | **ApplicationELB → Per AppELB** → `RequestCount`, `TargetResponseTime` |
-| Queues | **SQS → Queue Metrics** → `ApproximateNumberOfMessagesVisible`, `NumberOfMessagesReceived` |
-
-Put the numbers into a table in `11-metrics-baseline.md`. 📸 one dashboard screenshot.
+Run it after the journey, so there is traffic. 📸 one graph from **CloudWatch → Metrics → All metrics**.
 
 ---
 
 ## Phase 5: Break it on purpose, then tear down (about 1 h)
 
 ### Step 25. Break one thing (You)
-Recommended break: give the api a wrong SSM parameter name.
-1. `./deploy/scripts/deploy.sh break-ssm` registers a new api revision that uses
-   `/shiphub/prod/api/jwt-secret-TYPO`, then updates the service.
-2. Watch **ECS → shiphub → api → Deployments and events**. Tasks will stop with a message like
+```sh
+./deploy/scripts/deploy.sh break-ssm 2>&1 | tee evidence/day-41/12-break.txt
+```
+1. The script registers an api revision that reads `/shiphub/prod/api/jwt-secret-TYPO`, a parameter that does not exist,
+   and rolls the api onto it. The old task keeps serving traffic the whole time.
+2. It prints the ECS service events as they arrive. The new tasks cannot start, and after a few failures the circuit breaker
+   marks the deployment `FAILED` and rolls back. This takes about 5–10 min.
+3. Finally it prints the task's **Stopped reason**, the real AWS message, which looks like
    `ResourceInitializationError: unable to pull secrets or registry auth: ... ParameterNotFound`.
-   Find the full text under **Tasks** → filter **Stopped** → click the task → **Stopped reason**.
-3. The circuit breaker **rolls back** to the old revision by itself. Watch for the event
-   `(deployment ...) deployment failed: tasks failed to start` followed by the rollback.
-4. Write `12-break.md` with:
+   In the Console: **ECS → shiphub → api → Tasks** → filter **Stopped** → the task → **Stopped reason**. 📸 → `12-break.png`.
+4. Fix it, which puts the good revision back and deregisters the broken one:
+   ```sh
+   ./deploy/scripts/deploy.sh fix-ssm
+   ```
+5. Write `12-break.md`:
    - what you broke
-   - the exact AWS message
-   - where you found it (the menu path above)
-   - why it happened
-   - the fix: correct the name and re-register
+   - the exact message
+   - where you found it (menu path)
+   - why it happened (the execution role asked SSM for a name that does not exist)
+   - the fix
+   - how long it took
 
 ### Step 26. Tear down (You)
 ```sh
-./deploy/scripts/teardown.sh
+./deploy/scripts/teardown.sh           # asks you to type: delete
 ```
 The order:
-1. scale the 6 services to 0, then delete them
-2. delete the 9 log streams (the stack removes the groups)
-3. delete the ECR images
-4. `aws cloudformation delete-stack --stack-name shiphub`, then wait (about 10 min, because of RDS)
-5. delete the SSM `/shiphub/prod/*` parameters
-6. in the Atlas UI, **Terminate** the M0 cluster (optional, it is free)
+1. the 6 services
+2. any task still running
+3. the task definitions (deregistered)
+4. the stack: ALB, RDS without a final snapshot, ECR with its images, the log groups, roles, Cloud Map and VPC (about 10 min)
+5. the SSM parameters you created by hand
+
+Then in the Atlas UI, **Terminate** the M0 cluster (optional, it is free).
 
 ### Step 27. Prove nothing billed per hour is left (You)
 ```sh
-./deploy/scripts/verify.sh nothing-left | tee evidence/day-41/13-teardown.txt
+./deploy/scripts/verify.sh nothing-left   # → 13-teardown.txt, PASS/FAIL per line
 ```
-It checks for:
-- 0 ECS clusters or tasks
-- 0 load balancers
-- 0 RDS instances
-- 0 public IPv4 addresses (`ec2 describe-addresses` and `describe-network-interfaces`)
-- the stack `DELETE_COMPLETE`
+It checks, in `ap-southeast-2`:
+- the stack is gone
+- no ECS cluster or task
+- no load balancer
+- no RDS instance
+- no NAT gateway
+- no Elastic IP
+- no network interface with a public IPv4
+- no `shiphub` ECR repository
+- no Cloud Map namespace
+- no `/shiphub/prod` parameter
 
 📸 **CloudFormation** (filter: Deleted) → `13-teardown.png`. Write down the end time.
 
 ### Step 28. Cost per hour (You)
 - **Billed per hour** (from ADR 003): Fargate vCPU and memory per task, public IPv4 at $0.005/h each, ALB at about $0.0252/h plus LCU, RDS `db.t4g.micro` at about $0.025/h. The expected total is about $0.20/h.
 - **Measured** (the next day): **Billing → Cost Explorer** → Date range: today → Group by **Service** → Granularity **Daily**.
-  Divide the total by the hours between steps 12 and 27.
+  Divide the total by the hours between steps 13 and 27 (see `timings.log`).
 📸 → `14-cost.png`.
 
 ---

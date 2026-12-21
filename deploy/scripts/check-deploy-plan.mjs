@@ -90,7 +90,7 @@ export function checkInfraTemplate(text, { logGroups = [], roles = [], repos = [
     return errors;
 }
 
-/** Problems in one task definition; `kind` is service | worker | migrate. */
+/** Problems in one task definition; `kind` is service | worker | migrate | seed. */
 export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}, exposed = {} } = {}) {
     const errors = [];
     const fail = (msg) => errors.push(`${file}: ${msg}`);
@@ -172,6 +172,13 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
         }
         if (kind === 'migrate' && !c.command?.length) fail('a migration task must set its command');
         if (kind === 'migrate' && /db:seed/.test((c.command ?? []).join(' '))) fail('production migrations must not run the demo seeders');
+        // The Day 41 demo seed is a one-off, run by hand (deploy.sh seed), never by the pipeline.
+        if (kind === 'seed') {
+            if (!/^npm run db:seed$/.test((c.command ?? []).at(-1) ?? '')) fail('a demo seed task must run only "npm run db:seed"');
+            for (const name of ['ADMIN_PASSWORD', 'SEED_SELLER_PASSWORD']) {
+                if (!c.secrets?.some((s) => s.name === name)) fail(`a demo seed task must read ${name} from SSM (the defaults are in Git)`);
+            }
+        }
     }
 
     // Only the placeholders the pipeline knows how to fill.
@@ -231,6 +238,7 @@ function walk(dir) {
 }
 
 function kindOf(family) {
+    if (family.endsWith('-demo-seed')) return 'seed';
     if (family.endsWith('-migrate')) return 'migrate';
     if (family.endsWith('-worker')) return 'worker';
     return 'service';
