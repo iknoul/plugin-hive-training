@@ -19,7 +19,7 @@ export const ALLOWED_PLACEHOLDERS = new Set(['AWS_ACCOUNT_ID', 'AWS_REGION', 'GI
 
 // Which source folder builds each ECR repository, so ports can be checked against the code.
 export const IMAGES = {
-    'shiphub-api': { dir: 'shiphub-api', config: 'shiphub-api/config/config.js' },
+    'shiphub-api': { dir: 'shiphub-api', config: 'shiphub-api/src/core/config/config.js' },
     'shiphub-tracking': { dir: 'shiphub-tracking', config: 'shiphub-tracking/src/config/env.js' },
     'shiphub-tracking-migrate': { dir: 'shiphub-tracking', config: 'shiphub-tracking/src/config/env.js' },
     'shiphub-carrier': { dir: 'shiphub-carrier', config: 'shiphub-carrier/src/config/env.js' },
@@ -27,6 +27,9 @@ export const IMAGES = {
 
 // Task roles that intentionally have no policy: the code makes no AWS calls.
 export const EMPTY_TASK_ROLES = new Set(['shiphub-migrate-task', 'shiphub-carrier-task']);
+
+// Where every Dockerfile puts the AWS RDS CA bundle.
+export const RDS_CA_BUNDLE = '/app/certs/rds-global-bundle.pem';
 
 const SECRET_NAME = /(PASS|PASSWORD|SECRET|TOKEN|PRIVATE|API_KEY|INTERNAL_KEY|_URI)$/;
 const FARGATE_SIZES = {
@@ -47,6 +50,44 @@ function healthPort(c) {
     const text = (c.healthCheck?.command ?? []).join(' ');
     const m = text.match(/127\.0\.0\.1:(\d+)/);
     return m ? Number(m[1]) : null;
+}
+
+/**
+ * Problems between the CloudFormation template (infra/shiphub.yml) and the
+ * plan: every log group, role, ECR repository and service placeholder the
+ * task and service definitions use must be created or output by the stack.
+ * Text checks only, so no YAML parser is needed.
+ */
+export function checkInfraTemplate(text, { logGroups = [], roles = [], repos = [], placeholders = [] } = {}) {
+    const errors = [];
+    const fail = (msg) => errors.push(`infra/shiphub.yml: ${msg}`);
+    const values = (key) => [...text.matchAll(new RegExp(`${key}: ([^\\s,}]+)`, 'g'))].map((m) => m[1]);
+
+    const groups = new Set(values('LogGroupName'));
+    for (const g of logGroups) if (!groups.has(g)) fail(`log group ${g} (used by a task definition) is not created`);
+    for (const block of text.split(/\n(?=  \w+:\n    Type: )/)) {
+        if (block.includes('AWS::Logs::LogGroup') && !block.includes('RetentionInDays')) fail('a log group has no RetentionInDays');
+    }
+
+    const roleNames = new Set(values('RoleName'));
+    for (const r of roles) if (!roleNames.has(r)) fail(`IAM role ${r} (used by a task definition) is not created`);
+
+    const repoNames = values('RepositoryName');
+    for (const r of repos) if (!repoNames.includes(r)) fail(`ECR repository ${r} (used by a task definition) is not created`);
+    const immutable = values('ImageTagMutability').filter((v) => v === 'IMMUTABLE').length;
+    if (immutable !== repoNames.length) fail(`${repoNames.length} ECR repositories but ${immutable} with ImageTagMutability: IMMUTABLE`);
+
+    // Outputs are PascalCase, placeholders SCREAMING_SNAKE: compare without case and "_".
+    const outputs = new Set([...(text.split('\nOutputs:\n')[1] ?? '').matchAll(/^  (\w+):/gm)].map((m) => m[1].toUpperCase()));
+    for (const p of placeholders) if (!outputs.has(p.replaceAll('_', ''))) fail(`no output for \${${p}} (deploy/services)`);
+
+    if (!/HealthCheckPath: \/health\/ready\b/.test(text)) fail('the ALB target group must check /health/ready');
+    if (!/MasterUserPassword: '\{\{resolve:ssm-secure:\/shiphub\/prod\/[^}]+\}\}'/.test(text)) {
+        fail('MasterUserPassword must be read by name from SSM ({{resolve:ssm-secure:/shiphub/prod/...}})');
+    }
+    if (!/rds\.force_ssl: '1'/.test(text)) fail("the DB parameter group must set rds.force_ssl: '1'");
+    if (/PubliclyAccessible: true/.test(text)) fail('RDS must not be publicly accessible');
+    return errors;
 }
 
 /** Problems in one task definition; `kind` is service | worker | migrate. */
@@ -106,6 +147,10 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
             fail('no database address: PGHOST (or POSTGRES_URI) must come from SSM');
         }
         if (env.NODE_ENV !== 'production') fail('NODE_ENV must be production (turns on the fail-fast checks)');
+        // PostgreSQL over TLS with the RDS certificate verified (Day 41). The image
+        // carries the AWS bundle at this path (see each Dockerfile).
+        if (env.PGSSLMODE !== 'verify-full') fail(`PGSSLMODE=${env.PGSSLMODE} but RDS needs verify-full (TLS with the certificate checked)`);
+        if (env.PGSSLROOTCERT !== RDS_CA_BUNDLE) fail(`PGSSLROOTCERT must be ${RDS_CA_BUNDLE} (the AWS RDS CA bundle in the image)`);
 
         // Ports and health checks.
         const port = c.portMappings?.[0]?.containerPort;
@@ -204,10 +249,18 @@ export function run() {
         if (m) codePorts[repo] = Number(m[1]);
         exposed[repo] = [...read(`${dir}/Dockerfile`).matchAll(/EXPOSE\s+(\d+)/g)].map((x) => Number(x[1]));
     }
+    for (const dir of new Set(Object.values(IMAGES).map((i) => i.dir))) {
+        if (read(`${dir}/Dockerfile`).includes(RDS_CA_BUNDLE)) ok(`${dir}/Dockerfile: puts the RDS CA bundle at ${RDS_CA_BUNDLE}`);
+        else errors.push(`${dir}/Dockerfile: does not put the RDS CA bundle at ${RDS_CA_BUNDLE} (PostgreSQL TLS cannot verify RDS)`);
+    }
 
     const tdFiles = walk('deploy/task-definitions').filter((f) => f.endsWith('.json'));
     const families = new Set();
     const secretNames = new Set();
+    const usedRoles = new Set();
+    const usedLogGroups = new Set();
+    const usedRepos = new Set();
+    const placeholders = new Set();
     for (const file of tdFiles) {
         let td;
         try {
@@ -217,6 +270,11 @@ export function run() {
             continue;
         }
         families.add(td.family);
+        for (const arn of [td.executionRoleArn, td.taskRoleArn]) if (arn) usedRoles.add(roleName(arn));
+        for (const c of td.containerDefinitions ?? []) {
+            if (c.logConfiguration?.options?.['awslogs-group']) usedLogGroups.add(c.logConfiguration.options['awslogs-group']);
+            usedRepos.add(repoOf(c.image));
+        }
         for (const c of td.containerDefinitions ?? []) for (const s of c.secrets ?? []) secretNames.add(s.valueFrom);
         const errs = checkTaskDefinition(td, { kind: kindOf(td.family), file, codePorts, exposed });
         errors.push(...errs);
@@ -251,9 +309,20 @@ export function run() {
     ok(`${secretNames.size} SSM parameter names, all listed in deploy/settings.md`);
 
     for (const file of walk('deploy/services').filter((f) => f.endsWith('.json'))) {
+        for (const m of read(file).matchAll(/\$\{(\w+)\}/g)) placeholders.add(m[1]);
         const errs = checkService(JSON.parse(read(file)), { file, families });
         errors.push(...errs);
         if (!errs.length) ok(`${file}: circuit breaker with rollback`);
+    }
+
+    if (exists('infra/shiphub.yml')) {
+        const errs = checkInfraTemplate(read('infra/shiphub.yml'), {
+            logGroups: [...usedLogGroups], roles: [...usedRoles], repos: [...usedRepos], placeholders: [...placeholders],
+        });
+        errors.push(...errs);
+        if (!errs.length) ok(`infra/shiphub.yml: creates ${usedLogGroups.size} log groups, ${usedRoles.size} roles, ${usedRepos.size} immutable ECR repositories and outputs ${placeholders.size} service placeholders`);
+    } else {
+        errors.push('infra/shiphub.yml: missing (the infrastructure must be code)');
     }
 
     for (const file of walk('deploy/iam').filter((f) => f.endsWith('.json'))) {
@@ -276,11 +345,11 @@ export function run() {
         errors.push('.github/workflows/deploy.yml: missing');
     }
 
-    for (const file of [...walk('deploy'), '.github/workflows/deploy.yml'].filter((f) => /\.(json|ya?ml|md|mjs)$/.test(f))) {
+    for (const file of [...walk('deploy'), ...walk('infra'), '.github/workflows/deploy.yml'].filter((f) => /\.(json|ya?ml|md|mjs)$/.test(f))) {
         if (!exists(file) || file.endsWith('check-deploy-plan.mjs') || file.endsWith('.test.mjs')) continue;
         errors.push(...scanForCredentials(read(file), file));
     }
-    ok('no access keys, private keys or secret-looking values in deploy/ or the workflow');
+    ok('no access keys, private keys or secret-looking values in deploy/, infra/ or the workflow');
 
     return { errors, passed };
 }

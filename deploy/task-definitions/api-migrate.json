@@ -72,6 +72,14 @@
           "value": "5432"
         },
         {
+          "name": "PGSSLMODE",
+          "value": "verify-full"
+        },
+        {
+          "name": "PGSSLROOTCERT",
+          "value": "/app/certs/rds-global-bundle.pem"
+        },
+        {
           "name": "PORT",
           "value": "3000"
         },

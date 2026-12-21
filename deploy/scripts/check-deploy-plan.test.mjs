@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkTaskDefinition, checkWorkflow, checkService, scanForCredentials, run } from './check-deploy-plan.mjs';
+import { checkTaskDefinition, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
 
 const api = () => JSON.parse(fs.readFileSync(new URL('../task-definitions/api.json', import.meta.url), 'utf8'));
 const ctx = { kind: 'service', codePorts: { 'shiphub-api': 3000 }, exposed: { 'shiphub-api': [3000] } };
@@ -78,4 +78,26 @@ test('a pipeline with stored keys or no CI gate is refused', () => {
 
 test('a literal access key is found', () => {
     has(scanForCredentials('{"k": "AKIAIOSFODNN7EXAMPLE"}', 'x.json'), 'access key id');
+});
+
+test('a database connection without verified TLS is refused', () => {
+    const td = api();
+    const env = td.containerDefinitions[0].environment;
+    env.find((e) => e.name === 'PGSSLMODE').value = 'require';
+    has(checkTaskDefinition(td, ctx), 'RDS needs verify-full');
+    td.containerDefinitions[0].environment = env.filter((e) => !e.name.startsWith('PGSSL'));
+    const errors = checkTaskDefinition(td, ctx);
+    has(errors, 'PGSSLMODE=undefined');
+    has(errors, 'PGSSLROOTCERT must be');
+});
+
+test('the infrastructure template must match the plan', () => {
+    const template = fs.readFileSync(new URL('../../infra/shiphub.yml', import.meta.url), 'utf8');
+    const facts = { logGroups: ['/shiphub/api'], roles: ['shiphub-api-task'], repos: ['shiphub-api'], placeholders: ['API_TARGET_GROUP_ARN'] };
+    assert.deepEqual(checkInfraTemplate(template, facts), []);
+    has(checkInfraTemplate(template, { ...facts, logGroups: ['/shiphub/nope'] }), 'log group /shiphub/nope');
+    has(checkInfraTemplate(template, { ...facts, placeholders: ['NOPE_ARN'] }), 'no output for ${NOPE_ARN}');
+    has(checkInfraTemplate(template.replace('ImageTagMutability: IMMUTABLE', 'ImageTagMutability: MUTABLE'), facts), 'IMMUTABLE');
+    has(checkInfraTemplate(template.replace(/MasterUserPassword: .*/, "MasterUserPassword: 'hunter2hunter2'"), facts), 'MasterUserPassword');
+    has(checkInfraTemplate(template.replace('HealthCheckPath: /health/ready', 'HealthCheckPath: /health/live'), facts), '/health/ready');
 });
