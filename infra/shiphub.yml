@@ -38,11 +38,11 @@ Parameters:
   WebhookDlqName:
     Type: String
     Default: shiphub-dlqueue
-    Description: Dead-letter queue of WebhookQueueName (dashboard and alarm only)
+    Description: Dead-letter queue of WebhookQueueName (dashboard only)
   TrackingDlqName:
     Type: String
     Default: tracking-result-dlqueue
-    Description: Dead-letter queue of TrackingQueueName (dashboard and alarm only)
+    Description: Dead-letter queue of TrackingQueueName (dashboard only)
   LogRetentionDays:
     Type: Number
     Default: 14
@@ -710,7 +710,8 @@ Resources:
 
 # deploy.sh reads these; the names match the ${...} placeholders in deploy/services.
   # ------------------------------------------- alarms and dashboard (Day 42)
-  # No alarm actions: the alarms show on the dashboard; paging is out of scope.
+  # No alarm actions on the stack's own alarms: they show on the dashboard;
+  # paging is out of scope.
   AlarmApi5xx:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -743,35 +744,10 @@ Resources:
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching
 
-  AlarmWebhookDlq:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: shiphub-webhook-dlq-not-empty
-      AlarmDescription: A carrier event failed every retry and is parked in the DLQ
-      Namespace: AWS/SQS
-      MetricName: ApproximateNumberOfMessagesVisible
-      Dimensions: [{ Name: QueueName, Value: !Ref WebhookDlqName }]
-      Statistic: Maximum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 0
-      ComparisonOperator: GreaterThanThreshold
-      TreatMissingData: notBreaching
-
-  AlarmTrackingDlq:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: shiphub-tracking-dlq-not-empty
-      AlarmDescription: A tracking event failed every retry and is parked in the DLQ
-      Namespace: AWS/SQS
-      MetricName: ApproximateNumberOfMessagesVisible
-      Dimensions: [{ Name: QueueName, Value: !Ref TrackingDlqName }]
-      Statistic: Maximum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 0
-      ComparisonOperator: GreaterThanThreshold
-      TreatMissingData: notBreaching
+  # The two DLQ alarms (shiphub-webhook-dlq-not-empty and
+  # shiphub-tracking-dlq-not-empty) are not created here: they were made with
+  # the queues before Day 41, outlive this stack like the queues, and already
+  # notify the SNS topic shiphub-alarms. The dashboard shows them by name.
 
   # Each collector reports `up` once a minute. Fewer than six means a
   # collector, its scrape or its permission to send is broken (break 3).

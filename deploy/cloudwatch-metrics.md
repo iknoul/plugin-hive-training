@@ -70,7 +70,7 @@ ap-southeast-2 before relying on them):
   plus storage, with no `PutMetricData` API charges. Our lines are about 1 KB
   each, every 60 s from each of 5 tasks. That is about 7 MB a day, which is
   cents.
-- **Alarms:** about $0.10 per standard alarm per month. There are 5; the telemetry alarm uses metric math over 6 metrics, so it costs about $0.60/month.
+- **Alarms:** about $0.10 per standard alarm per month. The stack creates 3 (the two DLQ alarms existed before Day 41 and are reused, not duplicated); the telemetry alarm uses metric math over 6 metrics, so it costs about $0.60/month.
 - **Dashboard:** the first 3 dashboards per account are free.
 
 | Case | Metrics | Cost |
