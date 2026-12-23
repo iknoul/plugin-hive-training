@@ -49,3 +49,22 @@ test('counters are summed, `up` takes the maximum', () => {
     assert.equal(totals['shiphub-api reporting'], 1);
     assert.deepEqual(missing(totals, EXPECTED_METRICS.map((m) => m.what)), []);
 });
+
+test('a running total that does not grow in the window is missing (it would pass any later window)', () => {
+    const i = EXPECTED_METRICS.findIndex((m) => m.cumulative);
+    const at = (min) => new Date(Date.UTC(2026, 11, 23, 10, min)).toISOString();
+    const since = Date.UTC(2026, 11, 23, 10, 30) / 1000;
+    const flat = [{ Id: `m${i}`, Values: [11, 11, 11, 11], Timestamps: [at(28), at(29), at(30), at(31)] }];
+    assert.equal(totalsPerMetric(flat, EXPECTED_METRICS, since)[EXPECTED_METRICS[i].what], 0);
+    const grew = [{ Id: `m${i}`, Values: [4, 4, 9, 11], Timestamps: [at(28), at(29), at(30), at(31)] }];
+    assert.equal(totalsPerMetric(grew, EXPECTED_METRICS, since)[EXPECTED_METRICS[i].what], 7);
+    const restarted = [{ Id: `m${i}`, Values: [11, 2, 3], Timestamps: [at(29), at(30), at(31)] }];
+    assert.equal(totalsPerMetric(restarted, EXPECTED_METRICS, since)[EXPECTED_METRICS[i].what], 3);
+});
+
+test('counter points before the window are not counted', () => {
+    const at = (min) => new Date(Date.UTC(2026, 11, 23, 10, min)).toISOString();
+    const since = Date.UTC(2026, 11, 23, 10, 30) / 1000;
+    const results = [{ Id: 'm0', Values: [1, 0, 0], Timestamps: [at(22), at(30), at(31)] }];
+    assert.equal(totalsPerMetric(results, EXPECTED_METRICS, since)['order created'], 0);
+});

@@ -32,7 +32,10 @@ export const EXPECTED_METRICS = [
     { what: 'label purchased', name: 'shiphub_labels_purchased_total', stat: 'Sum', dims: { service: 'shiphub-api', carrier: 'MOCK_EXPRESS', outcome: 'purchased' } },
     { what: 'shipment delivered', name: 'shiphub_carrier_status_changes_total', stat: 'Sum', dims: { service: 'shiphub-carrier-worker', carrier: 'MOCK_EXPRESS', status: 'DELIVERED' } },
     { what: 'webhook sent by the carrier', name: 'shiphub_carrier_webhook_deliveries_total', stat: 'Sum', dims: { service: 'shiphub-carrier-worker', carrier: 'MOCK_EXPRESS', outcome: 'delivered' } },
-    { what: 'webhook processed by the api-worker', name: 'shiphub_webhook_processing_duration_seconds', stat: 'SampleCount', dims: { service: 'shiphub-worker', carrier: 'MOCK_EXPRESS', outcome: 'success' } },
+    // A histogram reaches CloudWatch as a running total (the EMF exporter
+    // turns counters into deltas, not histograms): its SampleCount stays at
+    // 11 every minute after 11 webhooks. Only an increase in the window counts.
+    { what: 'webhook processed by the api-worker', name: 'shiphub_webhook_processing_duration_seconds', stat: 'SampleCount', cumulative: true, dims: { service: 'shiphub-worker', carrier: 'MOCK_EXPRESS', outcome: 'success' } },
     ...SERVICES.map((service) => ({ what: `${service} reporting`, name: 'up', stat: 'Maximum', dims: { service } })),
 ];
 
@@ -66,12 +69,29 @@ export function segmentsPerService(traces = []) {
     return counts;
 }
 
-/** get-metric-data MetricDataResults[] (Id m<i>) -> { what: total } for EXPECTED_METRICS. */
-export function totalsPerMetric(results = [], expected = EXPECTED_METRICS) {
+/**
+ * get-metric-data MetricDataResults[] (Id m<i>) -> { what: total } for EXPECTED_METRICS.
+ * Only points at or after `since` (epoch s) count; without Timestamps, all do.
+ * Counters (deltas) are summed, `up` takes the maximum, and a running total
+ * (cumulative) counts only its increases since the last point before `since`
+ * (a drop is a restarted task: counting starts again from 0).
+ */
+export function totalsPerMetric(results = [], expected = EXPECTED_METRICS, since = -Infinity) {
     const totals = Object.fromEntries(expected.map((m) => [m.what, 0]));
     for (const r of results) {
         const m = expected[Number(String(r.Id).slice(1))];
-        if (m) totals[m.what] = (r.Values ?? []).reduce((a, v) => (m.stat === 'Maximum' ? Math.max(a, v) : a + v), 0);
+        if (!m) continue;
+        const points = (r.Values ?? []).map((v, i) => ({ v, t: r.Timestamps?.[i] ? Date.parse(r.Timestamps[i]) / 1000 : Infinity }))
+            .sort((a, b) => a.t - b.t);
+        const inWindow = points.filter((p) => p.t >= since);
+        if (m.cumulative) {
+            let previous = points.filter((p) => p.t < since).at(-1)?.v ?? 0;
+            let increase = 0;
+            for (const { v } of inWindow) { increase += v >= previous ? v - previous : v; previous = v; }
+            totals[m.what] = increase;
+        } else {
+            totals[m.what] = inWindow.reduce((a, { v }) => (m.stat === 'Maximum' ? Math.max(a, v) : a + v), 0);
+        }
     }
     return totals;
 }
@@ -123,9 +143,11 @@ function queryMetrics(since) {
         },
     }));
     const iso = (s) => new Date(s * 1000).toISOString();
+    // From 10 min before: a running total needs its last value before the window.
     const r = aws('cloudwatch', 'get-metric-data', '--metric-data-queries', JSON.stringify(queries),
-        '--start-time', iso(since - 120), '--end-time', iso(Math.floor(Date.now() / 1000) + 60));
-    return totalsPerMetric(r.MetricDataResults);
+        '--start-time', iso(since - 600), '--end-time', iso(Math.floor(Date.now() / 1000) + 60));
+    // Points are per minute: the minute the run started in counts.
+    return totalsPerMetric(r.MetricDataResults, EXPECTED_METRICS, since - 60);
 }
 
 // ---- checks with retries ------------------------------------------------------

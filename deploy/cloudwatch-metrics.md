@@ -45,6 +45,22 @@ The carrier status counter has 12 statuses in the code. The collector keeps
 only three of them (a `label_matchers` regex in the ADOT config). All 12 would
 cost 36 metrics instead of 9, to show numbers no dashboard needs.
 
+### Counters arrive as deltas, the histogram as a running total
+
+Seen in AWS on Day 42: the EMF exporter turns each **counter** into "new
+since the last scrape" (6, 1, 0, 0, 7 per minute), but sends the
+**histogram** `shiphub_webhook_processing_duration_seconds` as a running
+total: its SampleCount stays at 11 every minute after 11 webhooks. Two
+consequences:
+
+- Level 4 counts only the **increase** of the histogram inside the run's
+  window (`cumulative: true` in `telemetry-check.mjs`). Summing it, as at
+  first, reported 21 processed webhooks for 7, and would have passed in any
+  window after the first webhook since the task started.
+- The dashboard's business tiles show counter totals for the selected time
+  range; the histogram is not one of them, since its total over a range has
+  no meaning.
+
 ### What comes free from AWS (not custom metrics)
 
 | Signal | Namespace | Used for |
