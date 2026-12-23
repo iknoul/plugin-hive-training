@@ -10,6 +10,8 @@
 #   verify.sh journey       order -> label -> carrier event (journey.mjs)    -> 09-journey.txt
 #   verify.sh logs [id]     one Logs Insights query for one correlation ID   -> 10-logs-insights.txt
 #   verify.sh metrics       AWS metric baseline per service                  -> 11-metrics-baseline.md
+#   verify.sh age           how long the stack has billed; fails past MAX_HOURS
+#                           (default 8): run it before ending a session
 #   verify.sh nothing-left  after teardown: nothing billed per hour remains  -> 13-teardown.txt
 #   verify.sh all           services targets ready internal
 
@@ -234,10 +236,22 @@ cmd_nothing_left() {
     [ "$failed" -eq 0 ] || die "something is left (see FAIL lines)"
 }
 
+# Day 41 review: the stack lived 34 h 24 min across three sessions. The
+# environment is torn down the same day; this makes the limit a failing check.
+cmd_age() {
+    local created now hours
+    created="$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].CreationTime' --output text 2>/dev/null)" \
+        || { echo "stack $STACK does not exist: nothing billing per hour from it"; return 0; }
+    now="$(date -u +%s)"
+    hours=$(( (now - $(date -u -d "$created" +%s)) / 3600 ))
+    echo "stack $STACK created $created, ${hours} h ago (limit ${MAX_HOURS:-8} h)"
+    [ "$hours" -lt "${MAX_HOURS:-8}" ] || die "stack $STACK is ${hours} h old: run deploy/scripts/teardown.sh today"
+}
+
 main() {
     local cmd="${1:-}"; shift || true
     case "$cmd" in
-        services|targets|ready|internal|journey|logs|metrics|nothing-left|all) ;;
+        services|targets|ready|internal|journey|logs|metrics|age|nothing-left|all) ;;
         *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2 ;;
     esac
     start_masking

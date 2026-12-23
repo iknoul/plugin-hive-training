@@ -26,7 +26,7 @@ export const IMAGES = {
 };
 
 // Task roles that intentionally have no policy: the code makes no AWS calls.
-export const EMPTY_TASK_ROLES = new Set(['shiphub-migrate-task', 'shiphub-carrier-task']);
+export const EMPTY_TASK_ROLES = new Set(['shiphub-migrate-task', 'shiphub-carrier-task', 'shiphub-carrier-worker-task']);
 
 // Where every Dockerfile puts the AWS RDS CA bundle.
 export const RDS_CA_BUNDLE = '/app/certs/rds-global-bundle.pem';
@@ -147,6 +147,12 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
             fail('no database address: PGHOST (or POSTGRES_URI) must come from SSM');
         }
         if (env.NODE_ENV !== 'production') fail('NODE_ENV must be production (turns on the fail-fast checks)');
+        // The worker tells the api to push live updates to sellers. Without
+        // API_URL it falls back to the Compose name http://api:3000, which
+        // does not resolve in AWS ([SocketNotify] ... fetch failed).
+        if (td.family === 'shiphub-api-worker' && !/^http:\/\/api\.shiphub\.local:\d+$/.test(env.API_URL ?? '')) {
+            fail('API_URL must be the api\'s Cloud Map address (http://api.shiphub.local:3000) so live updates reach sellers');
+        }
         // PostgreSQL over TLS with the RDS certificate verified (Day 41). The image
         // carries the AWS bundle at this path (see each Dockerfile).
         if (env.PGSSLMODE !== 'verify-full') fail(`PGSSLMODE=${env.PGSSLMODE} but RDS needs verify-full (TLS with the certificate checked)`);
@@ -229,6 +235,22 @@ export function scanForCredentials(text, file) {
     return errors;
 }
 
+/**
+ * Every long-running service and worker has its own task role, so a
+ * permission added for one never reaches another. One-off migrations may share.
+ */
+export function checkSharedTaskRoles(taskDefinitions) {
+    const owners = new Map();
+    for (const td of taskDefinitions) {
+        if (kindOf(td.family) === 'migrate' || !td.taskRoleArn) continue;
+        const role = roleName(td.taskRoleArn);
+        owners.set(role, [...(owners.get(role) ?? []), td.family]);
+    }
+    return [...owners]
+        .filter(([, families]) => families.length > 1)
+        .map(([role, families]) => `deploy/task-definitions: task role ${role} is shared by ${families.join(' and ')}; give each service its own`);
+}
+
 function walk(dir) {
     if (!exists(dir)) return [];
     return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
@@ -308,6 +330,12 @@ export function run() {
         if (!families.has(required)) errors.push(`deploy/task-definitions: missing ${required}`);
     }
     ok(`${families.size} task definitions cover every service, worker and migration`);
+
+    const sharedRoles = checkSharedTaskRoles(tdFiles.flatMap((f) => {
+        try { return [JSON.parse(read(f))]; } catch { return []; }
+    }));
+    errors.push(...sharedRoles);
+    if (!sharedRoles.length) ok('every service and worker has its own task role');
 
     // Every SSM name used is documented in the settings table.
     const settings = exists('deploy/settings.md') ? read('deploy/settings.md') : '';

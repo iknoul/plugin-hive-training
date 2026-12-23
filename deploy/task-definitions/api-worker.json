@@ -25,6 +25,10 @@
       ],
       "environment": [
         {
+          "name": "API_URL",
+          "value": "http://api.shiphub.local:3000"
+        },
+        {
           "name": "AWS_REGION",
           "value": "${AWS_REGION}"
         },

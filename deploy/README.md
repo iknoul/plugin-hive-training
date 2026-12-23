@@ -57,7 +57,7 @@ npm run deploy:check:test   # the check itself catches what it should
 | `shiphub-tracking-worker` | service | same image, `src/worker.js` | 256 / 512 | none | `GET :9464/metrics` | `shiphub-tracking-worker-task` |
 | `shiphub-tracking-migrate` | one-off | `shiphub-tracking-migrate:<sha>` (`migrate`) | 256 / 512 | none | exits 0 | `shiphub-migrate-task` |
 | `shiphub-carrier` | service | `shiphub-carrier:<sha>` | 256 / 512 | 4000 | `GET :4000/health` | `shiphub-carrier-task` |
-| `shiphub-carrier-worker` | service | same image, `src/worker.js` | 256 / 512 | none | none (no endpoint) | `shiphub-carrier-task` |
+| `shiphub-carrier-worker` | service | same image, `src/worker.js` | 256 / 512 | none | none (no endpoint) | `shiphub-carrier-worker-task` |
 | `shiphub-carrier-migrate` | one-off | same image, `scripts/migrate.js` | 256 / 512 | none | exits 0 | `shiphub-migrate-task` |
 
 All 9 use the same execution role, `shiphub-ecs-execution`.

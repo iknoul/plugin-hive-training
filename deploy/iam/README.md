@@ -19,8 +19,15 @@ Found by searching the code for AWS SDK commands
 | `shiphub-api-worker-task` | api-worker | `task-role-api-worker.json` | receive, delete, change visibility, attributes on `shiphub-queue` | `modules/shipments/tracking/tracking-result.queue.js` |
 | `shiphub-tracking-api-task` | tracking-api | `task-role-tracking-api.json` | `sqs:GetQueueAttributes` on `tracking-result-queue` | readiness check (`lib/health-checks.js`) |
 | `shiphub-tracking-worker-task` | tracking-worker | `task-role-tracking-worker.json` | receive, delete, change visibility, attributes on `tracking-result-queue` | `queues/tracking-event.queue.js` |
-| `shiphub-carrier-task` | carrier, carrier-worker | **no policy** | nothing | the mock carrier makes no AWS calls |
+| `shiphub-carrier-task` | carrier | **no policy** | nothing | the mock carrier API makes no AWS calls (the S3 packages in its `package.json` are not imported by `src/`) |
+| `shiphub-carrier-worker-task` | carrier-worker | **no policy** | nothing | the tracking and webhook workers only use PostgreSQL and HTTP |
 | `shiphub-migrate-task` | all 3 migrations | **no policy** | nothing | migrations only talk to the databases |
+
+Every long-running service has its **own** task role, even when two of them
+have the same (empty) permissions: a permission added for one service later
+never reaches another. `npm run deploy:check` fails if two services or
+workers share a task role (the three one-off migrations share
+`shiphub-migrate-task`).
 
 A role with no policy still has to exist: it makes the "two roles" rule hold
 everywhere, and if code starts calling AWS it gets `AccessDenied` in the logs

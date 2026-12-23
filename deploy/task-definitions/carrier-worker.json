@@ -11,7 +11,7 @@
   "cpu": "256",
   "memory": "512",
   "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/shiphub-ecs-execution",
-  "taskRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/shiphub-carrier-task",
+  "taskRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/shiphub-carrier-worker-task",
   "containerDefinitions": [
     {
       "name": "carrier-worker",

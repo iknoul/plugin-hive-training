@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkTaskDefinition, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
+import { checkTaskDefinition, checkSharedTaskRoles, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
 
 const api = () => JSON.parse(fs.readFileSync(new URL('../task-definitions/api.json', import.meta.url), 'utf8'));
 const ctx = { kind: 'service', codePorts: { 'shiphub-api': 3000 }, exposed: { 'shiphub-api': [3000] } };
@@ -28,6 +28,21 @@ test('one role for both jobs is refused', () => {
     const td = api();
     td.taskRoleArn = td.executionRoleArn;
     has(checkTaskDefinition(td, ctx), 'two different roles');
+});
+
+test('two services sharing a task role are refused, migrations may share', () => {
+    const td = (family, role) => ({ family, taskRoleArn: `arn:aws:iam::123456789012:role/${role}` });
+    has(checkSharedTaskRoles([td('shiphub-carrier', 'shiphub-carrier-task'), td('shiphub-carrier-worker', 'shiphub-carrier-task')]),
+        'task role shiphub-carrier-task is shared by shiphub-carrier and shiphub-carrier-worker');
+    assert.deepEqual(checkSharedTaskRoles([td('shiphub-api-migrate', 'shiphub-migrate-task'), td('shiphub-carrier-migrate', 'shiphub-migrate-task')]), []);
+});
+
+test('an api-worker without the api\'s Cloud Map address is refused', () => {
+    const td = JSON.parse(fs.readFileSync(new URL('../task-definitions/api-worker.json', import.meta.url), 'utf8'));
+    const workerCtx = { kind: 'worker', codePorts: {}, exposed: {} };
+    assert.deepEqual(checkTaskDefinition(td, workerCtx), []);
+    td.containerDefinitions[0].environment = td.containerDefinitions[0].environment.filter((e) => e.name !== 'API_URL');
+    has(checkTaskDefinition(td, workerCtx), 'API_URL must be the api');
 });
 
 test('a secret in plain environment is refused', () => {

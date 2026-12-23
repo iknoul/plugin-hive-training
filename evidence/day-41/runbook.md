@@ -141,11 +141,122 @@ are kept on purpose (not billed per hour).
   pushes the item, then sets its status in a second write; a `sellerItems` query
   in between fails on the non-null `SellerItem.status`. Fix: put the initial
   status in the same `$push`.
-- **B. The carrier does not log correlation IDs.** The api sends
-  `x-correlation-id`, but `shiphub-carrier` neither reads nor logs it (plain-text
-  logs, no request log). Its part of the journey shows only through the api's
-  `carrier.request` and the api-worker's webhook events.
+- **B. The carrier does not log correlation IDs.** *Fixed after review, see
+  below.* The api sends `x-correlation-id`, but `shiphub-carrier` neither read
+  nor logged it (plain-text logs, no request log).
 - **C. No application metrics in AWS.** `/metrics` is blocked at the ALB and
   nothing scrapes it (decision D5 open); the baseline uses AWS's own metrics.
 - **D. `deploy.yml` cannot run yet.** No GitHub OIDC provider or deploy role,
   and no repository variables (`DEPLOY_ENABLED` is off).
+
+## Review follow-up (redeployed and torn down on 2026-12-23)
+
+The review found three problems. The fixes were deployed to a fresh stack
+from infrastructure code, checked in AWS, and torn down the same day.
+Evidence is in `review/` (account ID masked).
+
+| Review point | Fix | Proof in AWS |
+|---|---|---|
+| **Task 2:** carrier and carrier-worker shared a task role | `shiphub-carrier-worker-task` added; each service has its own role; `deploy:check` refuses a shared role | `review/task-roles.png`, `review/role-carrier-task.png`, `review/role-carrier-worker-task.png` (both: 0 policies); `review/role-api-task.png` for contrast (inline `shiphub-api`) |
+| **Task 6:** no correlation IDs in the carrier logs | The carrier reads, echoes, keeps and logs `x-correlation-id`, and passes it to its workers | `review/10-logs-insights.txt`: carrier **3**, carrier-worker **13** (Day 41: 0 and 0); `review/carrier-logs.png`, `review/carrier-worker-logs.png` |
+| **Task 7:** the environment lived 34 h 24 min | Same-day run; `verify.sh age` fails past 8 h | Created **11:56:02**, deleted **13:33:33** IST on 12-23 (**1 h 37 min**), `review/stack-deleted-same-day.png`; `review/13-teardown.txt`: every line `PASS` |
+
+### Task 2: one task role per service
+
+| Role | Service | Policy | Why |
+|---|---|---|---|
+| `shiphub-carrier-task` | carrier | none | the carrier API makes no AWS calls (the `@aws-sdk/*` packages in its `package.json` are not imported by `src/`) |
+| `shiphub-carrier-worker-task` | carrier-worker | none | the tracking and webhook workers use only PostgreSQL and HTTP |
+
+Changed: `infra/shiphub.yml` (new `CarrierWorkerTaskRole`),
+`deploy/task-definitions/carrier-worker.json`, `deploy/iam/README.md`,
+`deploy/README.md`. `npm run deploy:check` now fails when two services or
+workers share a task role:
+
+```
+deploy/task-definitions: task role shiphub-carrier-task is shared by shiphub-carrier and shiphub-carrier-worker; give each service its own
+```
+
+The three one-off migrations still share `shiphub-migrate-task`.
+
+### Task 6: the correlation ID through both carrier services
+
+| Where | Change |
+|---|---|
+| carrier API | `correlationMiddleware()` reads `x-correlation-id` (the api sends it on every carrier call), or makes one, echoes it back, and keeps it in `AsyncLocalStorage`. One JSON `http.request` line per request |
+| every carrier log line | `src/shared/logger.js` writes one JSON object per line (`timestamp`, `level`, `service`, `message`, `correlationId`, …), the same shape as the other services, so `filter correlationId = ...` matches. Secrets are redacted by key name |
+| carrier → carrier-worker | the ID is stored with the shipment (`metadata.correlation_id`) and on each outbox row (migration `003_webhook_outbox_correlation_id.sql`, applied in `review/04-migrate.txt`) |
+| carrier-worker | `tracking.status.changed` and `webhook.delivered` / `webhook.delivery.failed` are logged under that ID, and the webhook to the api carries `x-correlation-id`, so the api's `carrier.webhook.accepted` joins the same request |
+
+The journey's ID `day41-cba09457-6dd1-49da-97a0-8bf155034332`, in one Logs
+Insights query over all six groups (`review/10-logs-insights.txt`):
+
+```
+Lines per log group:
+  /shiphub/api             66
+  /shiphub/api-worker      7
+  /shiphub/tracking-api    21
+  /shiphub/tracking-worker 4
+  /shiphub/carrier         3
+  /shiphub/carrier-worker  13
+```
+
+The chain is now visible end to end. Each step is joined by the same ID:
+- 07:45:15.822: the carrier logs the label request, and the api logs it as `carrier.request`.
+- 07:47:42.778: the carrier-worker logs `tracking.status.changed`.
+- 07:47:44.197: the api logs `carrier.webhook.accepted`.
+- 07:47:44.237: the carrier-worker logs `webhook.delivered`.
+
+Locally: `tests/observability.test.js` (7 tests) and the carrier suite (41) pass.
+
+### Task 7: the environment lived 34 h 24 min
+
+The Day 41 stack was created on 12-21 at 15:44 and deleted on 12-23 at 02:08
+UTC. It was left running between three working sessions, though the deploy
+and checks took about 1.5 h of script time. That cost about $3.36 more than a
+same-day run, and the time cannot be taken back.
+
+What changed:
+
+- **One session, one environment.** A deploy starts only when the full
+  deploy, verify and teardown run fits in the same working day. The session
+  ends with `teardown.sh` and `verify.sh nothing-left`, even when evidence is
+  still missing.
+- **A failing check, not a reminder.** `verify.sh age` reads the stack's
+  `CreationTime` and exits 1 once it is older than `MAX_HOURS` (default 8).
+  Today it printed `stack shiphub created 2026-12-23T06:26:02.289000+00:00, 1 h ago (limit 8 h)`.
+  Past the limit it fails with `ERROR: stack shiphub is <n> h old: run deploy/scripts/teardown.sh today`.
+- **This review's redeploy followed the rule:** created 06:26:02 and deleted
+  08:03:33 UTC on 2026-12-23, so **1 h 37 min**. `nothing-left` passed every
+  line at 08:10:58 UTC.
+
+### Today's run (`review/timings.log`)
+
+| Step | Time | Note |
+|---|---|---|
+| stack create | created 06:26:02 UTC | from `infra/shiphub.yml`; the Budget alert kept (checked by preflight) |
+| preflight, build, register | 12 s, 232 s, 20 s | images `a4175081eb9d` |
+| migrate | 1,199 s FAILED, then 183 s ok | problem R1 |
+| services | 99 s "FAILED" (false), all `COMPLETED` a minute later | problem R2 |
+| seed | 118 s | 5,000 orders by `insertMany` |
+| verify: services, targets, ready, internal | 17 s, 8 s, 77 s, 41 s | all ok; every service `TLSv1.3` |
+| journey, logs, age | 249 s, 10 s, 2 s | ok |
+| api-worker `API_URL` fix: register, services | 21 s, 293 s | problem R3 |
+| teardown, nothing-left | 249 s, 22 s | every line `PASS` |
+
+### Problems hit during the review run
+
+| # | Exact message | Cause | Fix |
+|---|---|---|---|
+| R1 | `deploy.sh migrate`: no output for 20 min after `Connected to MongoDB`, then `api-migrate still running after 30 min` | `db:rebuild-view` replays **every** order into `order_status_view`, one by one, over the internet to Atlas M0. Atlas is outside AWS and kept Day 41's 5,000 seeded orders, so the rebuild reached 695, then 1.6K of 5,000 in 35 min (≈ 45 orders/min, ≈ 95 min in total). On Day 41 `orders` was still empty when the migrations ran | Stopped the task, dropped `orders` and `order_status_view` in Atlas, `migrate` again: 183 s. The seed refilled `orders`. Day 42: rebuild only when the view is empty |
+| R2 | `api: FAILED, primary is shiphub-api:3 (IN_PROGRESS): rolled back` (5 of 6 services) | Nothing failed. `aws ecs wait services-stable` only compares running with desired, so a **new** service counts as "stable" while its rollout is still `IN_PROGRESS`. All 6 were `COMPLETED` with 0 failed tasks a minute later | `deploy.sh` now waits for each rollout to end and reports what it found, not an assumed rollback |
+| R3 | api-worker: `[SocketNotify] Error reaching shiphub-api: fetch failed` | The api-worker had no `API_URL` and fell back to the Compose name `http://api:3000`, which does not resolve in AWS: sellers got no live update (Day 41 too, unnoticed: the journey stops at the webhook) | `API_URL=http://api.shiphub.local:3000` in `api-worker.json`; `deploy:check` refuses an api-worker without it. Registered and rolled out (`COMPLETED`), but the journey run after it was interrupted, so the fix is **not yet seen working in AWS**: Day 42's journey checks the live update |
+
+Also seen: the carrier-worker retried one `SHIPMENT_STATUS_CHANGED` webhook 8
+times (07:45:19 → 07:47:38, growing backoff) before it was delivered at
+07:47:44. The error text went with the log groups at teardown. Locally the
+same retry came from `Webhook returned HTTP 400`. That was a database timeout
+in the api, which `handleTrackingWebhook` reports as 400 because it turns any
+unexpected error into `badRequest`. The Day 42 run captures the AWS message.
+`09-journey.txt` from the 07:44 run was overwritten by the interrupted later
+run. Its result shows in the logs above.

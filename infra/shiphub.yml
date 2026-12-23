@@ -557,11 +557,27 @@ Resources:
                 Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility, sqs:GetQueueAttributes]
                 Resource: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${TrackingQueueName}
 
-  # The carrier and the migrations make no AWS calls: roles with no policy.
+  # The carrier, its worker and the migrations make no AWS calls: roles with
+  # no policy. Still one role per service, so a permission added for one
+  # (for example S3 for labels) never reaches the other.
   CarrierTaskRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: shiphub-carrier-task
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
+              ArnLike: { 'aws:SourceArn': !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*' }
+
+  CarrierWorkerTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: shiphub-carrier-worker-task
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:

@@ -189,15 +189,23 @@ cmd_services() {
     wait_for 4 ecs wait services-stable --cluster "$CLUSTER" --services "${SERVICES[@]}" \
         || echo "WARNING: not stable after 40 min; checking each service"
 
+    # services-stable only compares running with desired: a new service is
+    # "stable" as soon as its first task starts, while its rollout is still
+    # IN_PROGRESS. Wait for each rollout to end (COMPLETED or FAILED).
     local failed=0
     for svc in "${SERVICES[@]}"; do
         local td state
-        read -r td state < <(aws ecs describe-services --cluster "$CLUSTER" --services "$svc" \
-            --query "services[0].deployments[?status=='PRIMARY'] | [0].[taskDefinition, rolloutState]" --output text)
+        for ((i = 1; i <= 60; i++)); do
+            read -r td state < <(aws ecs describe-services --cluster "$CLUSTER" --services "$svc" \
+                --query "services[0].deployments[?status=='PRIMARY'] | [0].[taskDefinition, rolloutState]" --output text)
+            [ "$state" = "IN_PROGRESS" ] || break
+            [ "$i" -eq 1 ] && echo "  $svc: rollout IN_PROGRESS, waiting for COMPLETED..."
+            sleep 15
+        done
         if [ "$td" = "${wanted[$svc]}" ] && [ "$state" = "COMPLETED" ]; then
             echo "$svc: ${td##*/} COMPLETED"
         else
-            echo "$svc: FAILED, primary is ${td##*/} ($state): rolled back. See ECS > $svc > Deployments and events"
+            echo "$svc: FAILED, primary is ${td##*/} ($state), not ${wanted[$svc]##*/} COMPLETED. See ECS > $svc > Deployments and events"
             failed=1
         fi
     done

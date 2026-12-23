@@ -25,7 +25,23 @@ billed per hour remains (`13-teardown.txt`).
 - **PostgreSQL over TLS** with the server certificate verified against the AWS RDS CA bundle. Production refuses an
   unencrypted connection with a clear message (`postgres-tls.test.js` in all three services). Docker Compose is unchanged.
 
-## Cost
+## Review response (2026-12-23)
+
+The fixes were redeployed from infrastructure code to a fresh stack, checked in AWS, and torn down the
+same day: created 11:56:02 and deleted 13:33:33 IST (**1 h 37 min**). Details and exact messages are in
+`runbook.md` → "Review follow-up". Evidence is in `review/` (account ID masked).
+
+| Review point | Fix | Evidence |
+|---|---|---|
+| **Task 2:** carrier and carrier-worker shared a task role | New `shiphub-carrier-worker-task`; every service and worker has its own role. Neither carrier role has a policy, because neither calls AWS. `npm run deploy:check` now fails on a shared role (with a test) | `review/task-roles.png`, `review/role-carrier-task.png`, `review/role-carrier-worker-task.png` |
+| **Task 6:** no correlation IDs in the carrier logs | JSON logs with `correlationId` in both carrier services. The carrier reads and echoes `x-correlation-id` and stores it with the shipment and outbox rows (migration 003), so the tracking and webhook workers log under it and pass it on to the api | `review/10-logs-insights.txt`: carrier **3** and carrier-worker **13** lines (were 0 and 0); `review/carrier-logs.png`, `review/carrier-worker-logs.png` |
+| **Task 7:** the environment lived 34 h 24 min | Same-day lifecycle. `verify.sh age` exits 1 once the stack is older than 8 h | `review/stack-deleted-same-day.png`, `review/13-teardown.txt` (every line `PASS`), `review/timings.log` |
+
+Found and fixed during the redeploy:
+- **The api-worker had no `API_URL`.** Live updates to sellers failed in AWS with `[SocketNotify] Error reaching shiphub-api: fetch failed`. Fixed, with a `deploy:check` rule; not yet seen working in AWS.
+- **`deploy.sh services` reported "FAILED … rolled back" for rollouts that were still `IN_PROGRESS`.**
+- **A slow read-model rebuild during `migrate`** (Atlas kept 5,000 orders).
+
 
 | | |
 |---|---|
@@ -99,9 +115,7 @@ rolled back to `shiphub-api:1`, about 11 minutes (662 s) after the rollout began
 
 - **Null status window in the read model.** The projector pushes an order item, then sets its status in a
   second write; a `sellerItems` query in between fails on the non-null `SellerItem.status`. Fix: one `$push` with the status.
-- **The carrier does not log correlation IDs.** The api sends `x-correlation-id`, but `shiphub-carrier` neither
-  reads nor logs it, so Logs Insights finds 0 lines in `/shiphub/carrier*`. Its part of the journey shows
-  through the api's `carrier.request` and the api-worker's webhook events.
+- ~~**The carrier does not log correlation IDs.**~~ Fixed after review (see "Review response").
 - **No application metrics in AWS.** `/metrics` is blocked at the ALB and nothing scrapes it (decision D5).
 - **`deploy.yml` cannot run yet.** No GitHub OIDC provider or deploy role, no repository variables.
 - **`verify.sh` passes on empty results** (no services, no targets). It should fail.
