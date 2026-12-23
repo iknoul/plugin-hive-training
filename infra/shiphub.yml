@@ -35,6 +35,14 @@ Parameters:
   PostgresMajorVersion:
     Type: String
     Default: '16'
+  WebhookDlqName:
+    Type: String
+    Default: shiphub-dlqueue
+    Description: Dead-letter queue of WebhookQueueName (dashboard and alarm only)
+  TrackingDlqName:
+    Type: String
+    Default: tracking-result-dlqueue
+    Description: Dead-letter queue of TrackingQueueName (dashboard and alarm only)
   LogRetentionDays:
     Type: Number
     Default: 14
@@ -387,6 +395,18 @@ Resources:
       LifecyclePolicy:
         LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep the last 20 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":20},"action":{"type":"expire"}}]}'
 
+  # Day 42: the ADOT collector sidecar, pinned base image + config from Git
+  # (deploy/otel), tagged with the commit SHA like the services.
+  RepoOtelCollector:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: shiphub-otel-collector
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep the last 20 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":20},"action":{"type":"expire"}}]}'
+
   # ------------------------------------------- log groups (telemetry.md §1)
   LogApi:
     Type: AWS::Logs::LogGroup
@@ -415,6 +435,15 @@ Resources:
   LogCarrierMigrate:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: /shiphub/carrier-migrate, RetentionInDays: !Ref MigrateLogRetentionDays }
+  # Day 42: the collector's own logs (one stream per service), and the EMF
+  # log lines CloudWatch turns into the ShipHub metrics (raw lines are not
+  # needed once ingested: short retention).
+  LogOtelCollector:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /shiphub/otel-collector, RetentionInDays: !Ref LogRetentionDays }
+  LogMetrics:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /shiphub/metrics, RetentionInDays: 1 }
 
   # ------------------------------------------------------- IAM (deploy/iam)
   # Execution role: used by the ECS agent to pull the image, read the SSM
@@ -602,6 +631,37 @@ Resources:
               StringEquals: { 'aws:SourceAccount': !Ref 'AWS::AccountId' }
               ArnLike: { 'aws:SourceArn': !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*' }
 
+  # Day 42: what the collector sidecar sends, on the TASK role (the code's
+  # side), never the execution role. One managed policy attached to the six
+  # service roles: removing it from one role (break 3) silences only that
+  # service's telemetry. The migrations do not run a collector.
+  TelemetryPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: shiphub-telemetry
+      Description: ADOT collector sidecar -> X-Ray traces and CloudWatch EMF metrics
+      Roles:
+        - !Ref ApiTaskRole
+        - !Ref ApiWorkerTaskRole
+        - !Ref TrackingApiTaskRole
+        - !Ref TrackingWorkerTaskRole
+        - !Ref CarrierTaskRole
+        - !Ref CarrierWorkerTaskRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # X-Ray has no resource-level permissions for these actions.
+          - Sid: SendTracesToXRay
+            Effect: Allow
+            Action: [xray:PutTraceSegments, xray:PutTelemetryRecords, xray:GetSamplingRules, xray:GetSamplingTargets]
+            Resource: '*'
+          - Sid: WriteEmfMetricsOnly
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+            Resource:
+              - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/shiphub/metrics
+              - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/shiphub/metrics:*
+
   # ------------------------------------------------------ ECS and Cloud Map
   Cluster:
     Type: AWS::ECS::Cluster
@@ -649,6 +709,135 @@ Resources:
       HealthCheckCustomConfig: { FailureThreshold: 1 }
 
 # deploy.sh reads these; the names match the ${...} placeholders in deploy/services.
+  # ------------------------------------------- alarms and dashboard (Day 42)
+  # No alarm actions: the alarms show on the dashboard; paging is out of scope.
+  AlarmApi5xx:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: shiphub-api-5xx
+      AlarmDescription: The api returned more than 5 server errors in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  AlarmApiNoHealthyTarget:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: shiphub-api-no-healthy-target
+      AlarmDescription: The ALB has no healthy api task
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt ApiTargetGroup.TargetGroupFullName }
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+
+  AlarmWebhookDlq:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: shiphub-webhook-dlq-not-empty
+      AlarmDescription: A carrier event failed every retry and is parked in the DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !Ref WebhookDlqName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  AlarmTrackingDlq:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: shiphub-tracking-dlq-not-empty
+      AlarmDescription: A tracking event failed every retry and is parked in the DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !Ref TrackingDlqName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  # Each collector reports `up` once a minute. Fewer than six means a
+  # collector, its scrape or its permission to send is broken (break 3).
+  AlarmTelemetryMissing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: shiphub-telemetry-missing
+      AlarmDescription: At least one service sent no metrics through its collector for 3 minutes
+      EvaluationPeriods: 3
+      Threshold: 6
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      Metrics:
+        - Id: reporting
+          Label: services reporting
+          Expression: FILL(m1,0)+FILL(m2,0)+FILL(m3,0)+FILL(m4,0)+FILL(m5,0)+FILL(m6,0)
+          ReturnData: true
+        - Id: m1
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-api }] }
+            Period: 60
+            Stat: Maximum
+        - Id: m2
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-worker }] }
+            Period: 60
+            Stat: Maximum
+        - Id: m3
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-tracking }] }
+            Period: 60
+            Stat: Maximum
+        - Id: m4
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-tracking-worker }] }
+            Period: 60
+            Stat: Maximum
+        - Id: m5
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-carrier }] }
+            Period: 60
+            Stat: Maximum
+        - Id: m6
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: ShipHub, MetricName: up, Dimensions: [{ Name: service, Value: shiphub-carrier-worker }] }
+            Period: 60
+            Stat: Maximum
+
+  # One dashboard as code, generated layout (see deploy/otel/README.md):
+  # front door, services, business, queues, alarms and the latest errors.
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: shiphub
+      DashboardBody: !Sub
+        - |
+          {"start":"-PT3H","periodOverride":"inherit","widgets":[{"type":"text","x":0,"y":0,"width":24,"height":1,"properties":{"markdown":"## Front door (ALB): requests, errors, latency"}},{"type":"metric","x":0,"y":1,"width":8,"height":6,"properties":{"title":"Requests","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ApplicationELB","RequestCount","LoadBalancer","${AlbFullName}",{"stat":"Sum","label":"requests"}]]}},{"type":"metric","x":8,"y":1,"width":8,"height":6,"properties":{"title":"Errors","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ApplicationELB","HTTPCode_Target_5XX_Count","LoadBalancer","${AlbFullName}",{"stat":"Sum","label":"5xx from api"}],[".","HTTPCode_ELB_5XX_Count",".",".",{"stat":"Sum","label":"5xx from ALB"}],[".","HTTPCode_Target_4XX_Count",".",".",{"stat":"Sum","label":"4xx"}]]}},{"type":"metric","x":16,"y":1,"width":8,"height":6,"properties":{"title":"Latency (target response time)","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ApplicationELB","TargetResponseTime","LoadBalancer","${AlbFullName}",{"stat":"p50","label":"p50"}],["...",{"stat":"p90","label":"p90"}],["...",{"stat":"p99","label":"p99"}]],"yAxis":{"left":{"label":"seconds","showUnits":false}}}},{"type":"text","x":0,"y":7,"width":24,"height":1,"properties":{"markdown":"## Services: CPU, memory, healthy tasks"}},{"type":"metric","x":0,"y":8,"width":8,"height":6,"properties":{"title":"CPU %","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","api",{"stat":"Average","label":"api"}],["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","api-worker",{"stat":"Average","label":"api-worker"}],["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","tracking-api",{"stat":"Average","label":"tracking-api"}],["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","tracking-worker",{"stat":"Average","label":"tracking-worker"}],["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","carrier",{"stat":"Average","label":"carrier"}],["AWS/ECS","CPUUtilization","ClusterName","shiphub","ServiceName","carrier-worker",{"stat":"Average","label":"carrier-worker"}]]}},{"type":"metric","x":8,"y":8,"width":8,"height":6,"properties":{"title":"Memory %","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","api",{"stat":"Average","label":"api"}],["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","api-worker",{"stat":"Average","label":"api-worker"}],["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","tracking-api",{"stat":"Average","label":"tracking-api"}],["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","tracking-worker",{"stat":"Average","label":"tracking-worker"}],["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","carrier",{"stat":"Average","label":"carrier"}],["AWS/ECS","MemoryUtilization","ClusterName","shiphub","ServiceName","carrier-worker",{"stat":"Average","label":"carrier-worker"}]]}},{"type":"metric","x":16,"y":8,"width":8,"height":6,"properties":{"title":"Healthy tasks (ALB target; collector scrape up)","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/ApplicationELB","HealthyHostCount","TargetGroup","${TgFullName}","LoadBalancer","${AlbFullName}",{"stat":"Minimum","label":"api healthy ALB targets"}],["ShipHub","up","service","shiphub-api",{"stat":"Maximum","label":"api up"}],["ShipHub","up","service","shiphub-worker",{"stat":"Maximum","label":"api-worker up"}],["ShipHub","up","service","shiphub-tracking",{"stat":"Maximum","label":"tracking-api up"}],["ShipHub","up","service","shiphub-tracking-worker",{"stat":"Maximum","label":"tracking-worker up"}],["ShipHub","up","service","shiphub-carrier",{"stat":"Maximum","label":"carrier up"}],["ShipHub","up","service","shiphub-carrier-worker",{"stat":"Maximum","label":"carrier-worker up"}]]}},{"type":"text","x":0,"y":14,"width":24,"height":1,"properties":{"markdown":"## Business: orders, labels, deliveries, failures (ShipHub namespace, from /metrics via the collector)"}},{"type":"metric","x":0,"y":15,"width":6,"height":6,"properties":{"title":"Orders created","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[[{"expression":"SEARCH('{ShipHub,service,outcome} MetricName=\"shiphub_orders_created_total\"', 'Sum', 60)","id":"e1","label":""}]]}},{"type":"metric","x":6,"y":15,"width":6,"height":6,"properties":{"title":"Labels purchased","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[[{"expression":"SEARCH('{ShipHub,service,carrier,outcome} MetricName=\"shiphub_labels_purchased_total\"', 'Sum', 60)","id":"e1","label":""}]]}},{"type":"metric","x":12,"y":15,"width":6,"height":6,"properties":{"title":"Delivered / delivery failures","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[[{"expression":"SEARCH('{ShipHub,service,carrier,status} MetricName=\"shiphub_carrier_status_changes_total\"', 'Sum', 60)","id":"e1","label":""}]]}},{"type":"metric","x":18,"y":15,"width":6,"height":6,"properties":{"title":"Carrier webhooks: sent and processed","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[[{"expression":"SEARCH('{ShipHub,service,carrier,outcome} MetricName=\"shiphub_carrier_webhook_deliveries_total\"', 'Sum', 60)","id":"e1","label":"sent by carrier-worker"}],[{"expression":"SEARCH('{ShipHub,service,carrier,outcome} MetricName=\"shiphub_webhook_processing_duration_seconds\"', 'SampleCount', 60)","id":"e2","label":"processed by api-worker"}]]}},{"type":"text","x":0,"y":21,"width":24,"height":1,"properties":{"markdown":"## Queues and dead-letter queues"}},{"type":"metric","x":0,"y":22,"width":12,"height":6,"properties":{"title":"Messages waiting","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${WebhookQueueName}",{"stat":"Maximum"}],["...","${TrackingQueueName}",{"stat":"Maximum"}],["...","${WebhookDlqName}",{"stat":"Maximum","color":"#d62728"}],["...","${TrackingDlqName}",{"stat":"Maximum","color":"#ff7f0e"}]]}},{"type":"metric","x":12,"y":22,"width":12,"height":6,"properties":{"title":"Age of oldest message (s)","region":"${AWS::Region}","view":"timeSeries","stacked":false,"period":60,"metrics":[["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","${WebhookQueueName}",{"stat":"Maximum"}],["...","${TrackingQueueName}",{"stat":"Maximum"}]]}},{"type":"text","x":0,"y":28,"width":24,"height":1,"properties":{"markdown":"## Alarms and the latest errors"}},{"type":"alarm","x":0,"y":29,"width":8,"height":6,"properties":{"title":"Alarms","alarms":["arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:shiphub-api-5xx","arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:shiphub-api-no-healthy-target","arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:shiphub-webhook-dlq-not-empty","arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:shiphub-tracking-dlq-not-empty","arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:shiphub-telemetry-missing"]}},{"type":"log","x":8,"y":29,"width":16,"height":6,"properties":{"title":"Latest error lines (all six services)","region":"${AWS::Region}","query":"SOURCE '/shiphub/api' | SOURCE '/shiphub/api-worker' | SOURCE '/shiphub/tracking-api' | SOURCE '/shiphub/tracking-worker' | SOURCE '/shiphub/carrier' | SOURCE '/shiphub/carrier-worker' | fields @timestamp, service, message, correlationId, event | filter level = 'error' | sort @timestamp desc | limit 20","view":"table"}}]}
+        - AlbFullName: !GetAtt LoadBalancer.LoadBalancerFullName
+          TgFullName: !GetAtt ApiTargetGroup.TargetGroupFullName
+
 Outputs:
   ClusterName: { Value: !Ref Cluster }
   PublicSubnetA: { Value: !Ref PublicSubnetA }
@@ -658,6 +847,7 @@ Outputs:
   ApiTargetGroupFullName: { Value: !GetAtt ApiTargetGroup.TargetGroupFullName }
   AlbDnsName: { Value: !GetAtt LoadBalancer.DNSName }
   AlbFullName: { Value: !GetAtt LoadBalancer.LoadBalancerFullName }
+  DashboardName: { Value: !Ref Dashboard }
   RdsEndpoint: { Value: !GetAtt Database.Endpoint.Address }
   CloudMapApiArn: { Value: !GetAtt DiscoveryApi.Arn }
   CloudMapTrackingApiArn: { Value: !GetAtt DiscoveryTrackingApi.Arn }

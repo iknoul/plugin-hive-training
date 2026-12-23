@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkTaskDefinition, checkSharedTaskRoles, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
+import { checkTaskDefinition, checkCollectorSidecar, checkSharedTaskRoles, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
 
 const api = () => JSON.parse(fs.readFileSync(new URL('../task-definitions/api.json', import.meta.url), 'utf8'));
 const ctx = { kind: 'service', codePorts: { 'shiphub-api': 3000 }, exposed: { 'shiphub-api': [3000] } };
@@ -43,6 +43,25 @@ test('an api-worker without the api\'s Cloud Map address is refused', () => {
     assert.deepEqual(checkTaskDefinition(td, workerCtx), []);
     td.containerDefinitions[0].environment = td.containerDefinitions[0].environment.filter((e) => e.name !== 'API_URL');
     has(checkTaskDefinition(td, workerCtx), 'API_URL must be the api');
+});
+
+test('the collector sidecar must never be able to stop the service', () => {
+    const td = api();
+    const [app, sidecar] = td.containerDefinitions;
+    assert.deepEqual(checkCollectorSidecar(sidecar, { app, kind: 'service' }), []);
+    has(checkCollectorSidecar({ ...sidecar, essential: true }, { app, kind: 'service' }), '"essential": false');
+    has(checkCollectorSidecar({ ...sidecar, image: 'public.ecr.aws/aws-observability/aws-otel-collector:latest' }, { app, kind: 'service' }), 'image must be');
+    has(checkCollectorSidecar(sidecar, { app: { ...app, dependsOn: [{ containerName: 'otel-collector', condition: 'START' }] }, kind: 'service' }), 'must not wait');
+    has(checkCollectorSidecar({ ...sidecar, portMappings: [{ containerPort: 4318 }] }, { app, kind: 'service' }), 'must not publish ports');
+});
+
+test('a service without its collector, or with tracing off, is refused', () => {
+    const noSidecar = api();
+    noSidecar.containerDefinitions = noSidecar.containerDefinitions.slice(0, 1);
+    has(checkTaskDefinition(noSidecar, ctx), 'one otel-collector sidecar');
+    const off = api();
+    off.containerDefinitions[0].environment.push({ name: 'OTEL_SDK_DISABLED', value: 'true' });
+    has(checkTaskDefinition(off, ctx), 'OTEL_SDK_DISABLED=true');
 });
 
 test('a secret in plain environment is refused', () => {

@@ -25,6 +25,15 @@ export const IMAGES = {
     'shiphub-carrier': { dir: 'shiphub-carrier', config: 'shiphub-carrier/src/config/env.js' },
 };
 
+// Day 42: every service and worker runs this collector next to the app.
+export const COLLECTOR = {
+    name: 'otel-collector',
+    image: '${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/shiphub-otel-collector:${GIT_SHA}',
+    logGroup: '/shiphub/otel-collector',
+    endpoint: 'http://localhost:4318',
+    maxMemory: 128,
+};
+
 // Task roles that intentionally have no policy: the code makes no AWS calls.
 export const EMPTY_TASK_ROLES = new Set(['shiphub-migrate-task', 'shiphub-carrier-task', 'shiphub-carrier-worker-task']);
 
@@ -113,8 +122,19 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
         if (!exists(policy)) fail(`task role ${taskRole} has no policy file ${policy}`);
     }
 
-    if (td.containerDefinitions?.length !== 1) fail('expected exactly one container per task definition');
-    for (const c of td.containerDefinitions ?? []) {
+    // The app is container [0] (the scripts read it there). Services and
+    // workers also run the collector sidecar; one-off tasks do not.
+    const [app, ...sidecars] = td.containerDefinitions ?? [];
+    const longRunning = kind === 'service' || kind === 'worker';
+    if (!app) fail('no container definitions');
+    if (app && app.essential !== true) fail(`the app container ${app.name} must be essential`);
+    if (longRunning) {
+        if (sidecars.length !== 1) fail(`expected the app and one ${COLLECTOR.name} sidecar, got ${sidecars.length} sidecar(s)`);
+        for (const sidecar of sidecars) errors.push(...checkCollectorSidecar(sidecar, { file, app, kind }));
+    } else if (sidecars.length) {
+        fail('a one-off task runs one container only (no collector)');
+    }
+    for (const c of app ? [app] : []) {
         // Image: commit SHA, never latest.
         if (!c.image?.endsWith(':${GIT_SHA}')) fail(`image must be tagged :\${GIT_SHA}, got ${c.image}`);
         if (/:latest\b/.test(c.image ?? '')) fail('image must never use :latest');
@@ -136,7 +156,15 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
             if (/^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)$/.test(name)) fail(`${name}: no access keys, the task role is used`);
         }
         for (const [name, value] of Object.entries(env)) {
+            // The collector runs in the same task, so localhost is right for it.
+            if (name === 'OTEL_EXPORTER_OTLP_ENDPOINT' && value === COLLECTOR.endpoint) continue;
             if (LOCAL.test(value)) fail(`${name}=${value} points at a local address`);
+        }
+        if (longRunning) {
+            if (env.OTEL_EXPORTER_OTLP_ENDPOINT !== COLLECTOR.endpoint) {
+                fail(`OTEL_EXPORTER_OTLP_ENDPOINT must be ${COLLECTOR.endpoint} (the sidecar), got ${env.OTEL_EXPORTER_OTLP_ENDPOINT}`);
+            }
+            if (env.OTEL_SDK_DISABLED === 'true') fail('OTEL_SDK_DISABLED=true: tracing is off, nothing reaches X-Ray');
         }
         for (const s of c.secrets ?? []) {
             if (!s.valueFrom?.startsWith('/shiphub/prod/')) fail(`secret ${s.name} must reference an SSM name under /shiphub/prod/, got ${s.valueFrom}`);
@@ -190,6 +218,36 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
     // Only the placeholders the pipeline knows how to fill.
     for (const [, name] of JSON.stringify(td).matchAll(/\$\{([A-Z0-9_]+)\}/g)) {
         if (!ALLOWED_PLACEHOLDERS.has(name)) fail(`unknown placeholder \${${name}}`);
+    }
+    return errors;
+}
+
+/**
+ * The collector sidecar: pinned image from our ECR, not essential (a broken
+ * collector loses telemetry, never orders), small, own logs, nothing to wait
+ * for, nothing published, scraping only its own task.
+ */
+export function checkCollectorSidecar(c, { file = 'task definition', app = {}, kind = 'service' } = {}) {
+    const errors = [];
+    const fail = (msg) => errors.push(`${file}: ${msg}`);
+    if (c.name !== COLLECTOR.name) fail(`the sidecar must be named ${COLLECTOR.name}, got ${c.name}`);
+    if (c.essential !== false) fail(`${COLLECTOR.name} must have "essential": false (telemetry must never stop the service)`);
+    if (c.image !== COLLECTOR.image) fail(`${COLLECTOR.name} image must be ${COLLECTOR.image}, got ${c.image}`);
+    if (!(Number(c.memory) > 0 && Number(c.memory) <= COLLECTOR.maxMemory)) fail(`${COLLECTOR.name} needs a hard "memory" limit of at most ${COLLECTOR.maxMemory} MiB`);
+    const log = c.logConfiguration;
+    if (log?.logDriver !== 'awslogs' || log?.options?.['awslogs-group'] !== COLLECTOR.logGroup || !log?.options?.['awslogs-stream-prefix']) {
+        fail(`${COLLECTOR.name} must log to ${COLLECTOR.logGroup} with awslogs and a stream prefix`);
+    }
+    if (c.portMappings?.length) fail(`${COLLECTOR.name} must not publish ports (it listens on 127.0.0.1)`);
+    if (c.secrets?.length) fail(`${COLLECTOR.name} needs no secrets`);
+    if ((app.dependsOn ?? []).some((d) => d.containerName === COLLECTOR.name)) fail(`the app must not wait for ${COLLECTOR.name}`);
+    const env = envMap(c);
+    if (!env.SHIPHUB_SERVICE) fail(`${COLLECTOR.name} needs SHIPHUB_SERVICE (the service dimension)`);
+    if (!env.AWS_REGION) fail(`${COLLECTOR.name} needs AWS_REGION`);
+    const appEnv = envMap(app);
+    const metricsPort = kind === 'service' ? app.portMappings?.[0]?.containerPort : Number(appEnv.METRICS_PORT ?? 9464);
+    if (env.SHIPHUB_METRICS_TARGET !== `localhost:${metricsPort}`) {
+        fail(`SHIPHUB_METRICS_TARGET must be localhost:${metricsPort} (this task's own /metrics), got ${env.SHIPHUB_METRICS_TARGET}`);
     }
     return errors;
 }
