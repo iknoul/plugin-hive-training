@@ -5,7 +5,7 @@ import { suppressTracing } from "@opentelemetry/core";
  * Small tracing helpers. Every one is safe when tracing is off: the
  * OpenTelemetry API then returns no-op spans and an all-zero trace ID.
  * Same span attribute as shiphub-api and shiphub-tracking, so X-Ray can index
- * it as the annotation `shiphub_correlation_id` (deploy/collector/).
+ * it as the annotation `shiphub_correlation_id` (copied by deploy/otel/collector.yaml).
  */
 
 export const CORRELATION_ATTRIBUTE = "shiphub.correlation_id";

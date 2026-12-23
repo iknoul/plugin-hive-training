@@ -25,6 +25,12 @@ test('no traces means every service is missing; one missing service is named', (
     assert.deepEqual(missing(segmentsPerService(traces), SERVICES), ['shiphub-tracking']);
 });
 
+test('a worker segment counts for the service in its metadata, not its operation name', () => {
+    const worker = { Document: JSON.stringify({ name: 'webhook.deliver', metadata: { default: { 'otel.resource.service.name': 'shiphub-carrier-worker' } } }) };
+    assert.deepEqual(segmentsPerService([{ Segments: [worker] }]), { 'shiphub-carrier-worker': 1 });
+    assert.deepEqual(segmentsPerService([{ Segments: [segment('webhook.deliver')] }]), { 'webhook.deliver': 1 });
+});
+
 test('an unreadable segment document is ignored, not counted', () => {
     assert.deepEqual(segmentsPerService([{ Segments: [{ Document: 'not json' }] }]), {});
 });

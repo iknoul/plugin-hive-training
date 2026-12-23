@@ -54,8 +54,12 @@ export function segmentsPerService(traces = []) {
     const counts = {};
     for (const trace of traces) {
         for (const segment of trace.Segments ?? []) {
-            let name;
-            try { name = JSON.parse(segment.Document).name; } catch { continue; }
+            let doc;
+            try { doc = JSON.parse(segment.Document); } catch { continue; }
+            // A worker's root segment is named after its operation
+            // ("webhook.deliver", "shiphub-queue process"); the service that
+            // sent it is in the resource metadata the awsxray exporter adds.
+            const name = doc.metadata?.default?.['otel.resource.service.name'] ?? doc.name;
             if (name) counts[name] = (counts[name] ?? 0) + 1;
         }
     }

@@ -14,7 +14,7 @@ export function resolveCorrelationId(candidate) {
 }
 
 // Span attribute shared by every ShipHub service; the collector indexes it in
-// X-Ray as the annotation `shiphub_correlation_id` (deploy/collector/).
+// X-Ray as the annotation `shiphub_correlation_id` (copied by deploy/otel/collector.yaml).
 export const CORRELATION_ATTRIBUTE = 'shiphub.correlation_id';
 
 /** Run fn with this correlation ID in scope, and put it on the active span. */

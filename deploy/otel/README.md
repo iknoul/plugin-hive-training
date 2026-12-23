@@ -33,7 +33,13 @@ app ◀──scrape localhost:<port>/metrics── collector ──▶ CloudWatc
 ## Finding one request
 
 - **X-Ray:** Traces → query `annotation.shiphub_correlation_id = "<id>"`.
-  The span attribute `shiphub.correlation_id` is indexed (`indexed_attributes`).
+  The collector copies the span attribute `shiphub.correlation_id` to
+  `shiphub_correlation_id` and indexes that (`indexed_attributes`): X-Ray
+  filters only accept letters, digits and underscores in an annotation key,
+  so the dotted name would be stored but never found.
+- **Which service sent a segment:** a worker's root segment is named after its
+  operation (`webhook.deliver`, `shiphub-queue process`), not the service. The
+  service is in the segment's `metadata.default["otel.resource.service.name"]`.
 - **Logs Insights:** `filter correlationId = "<id>"` over the six
   `/shiphub/<service>` groups.
 

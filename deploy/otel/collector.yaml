@@ -1,8 +1,8 @@
 # ADOT collector, run as a sidecar in every ShipHub task (Day 42).
 #
 #   traces:  app --OTLP/HTTP localhost:4318--> collector --> AWS X-Ray
-#            (shiphub.correlation_id becomes the searchable annotation
-#             shiphub_correlation_id)
+#            (shiphub.correlation_id is copied to shiphub_correlation_id,
+#             the searchable annotation)
 #   metrics: collector scrapes the app's own /metrics on localhost
 #            --> an allow-list --> CloudWatch (EMF, namespace ShipHub)
 #
@@ -49,6 +49,16 @@ processors:
     limit_mib: 100
     spike_limit_mib: 20
 
+  # X-Ray keeps an annotation key as it is, and its filter expressions only
+  # accept letters, digits and underscores: an annotation named
+  # shiphub.correlation_id is stored but can never be searched (Day 42, first
+  # deploy). Copy it to an underscore name and index that one.
+  attributes/xray_annotation:
+    actions:
+      - key: shiphub_correlation_id
+        from_attribute: shiphub.correlation_id
+        action: insert
+
   # `up` from the scrape tells the dashboard the task is alive; give it the
   # same `service` dimension as the application metrics.
   metrics_transform:
@@ -63,10 +73,10 @@ processors:
 exporters:
   awsxray:
     region: ${env:AWS_REGION}
-    # Span attribute -> X-Ray annotation (dots become underscores), so a
-    # trace can be found with: annotation.shiphub_correlation_id = "<id>"
+    # Span attribute -> X-Ray annotation, so a trace can be found with:
+    #   annotation.shiphub_correlation_id = "<id>"
     indexed_attributes:
-      - shiphub.correlation_id
+      - shiphub_correlation_id
 
   awsemf:
     region: ${env:AWS_REGION}
@@ -108,7 +118,7 @@ service:
       receivers: [otlp]
       # No batch processor (deprecated in this release): the app's SDK
       # already sends spans in batches, and a scrape is one batch.
-      processors: [memory_limiter]
+      processors: [memory_limiter, attributes/xray_annotation]
       exporters: [awsxray]
     metrics:
       receivers: [prometheus]
