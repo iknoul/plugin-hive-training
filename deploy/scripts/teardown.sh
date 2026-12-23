@@ -17,7 +17,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 confirm() {
     [ "${1:-}" = "--yes" ] && return 0
-    printf 'This deletes the ShipHub environment in %s (stack %s, cluster %s) and its data. Type delete to go on: ' "$AWS_REGION" "$STACK" "$CLUSTER"
+    # A whole line: the account-ID mask prints complete lines only, so a
+    # prompt without a newline stayed invisible and teardown looked hung.
+    printf 'This deletes the ShipHub environment in %s (stack %s, cluster %s) and its data.\nType delete and press Enter to go on:\n' "$AWS_REGION" "$STACK" "$CLUSTER"
     local answer; read -r answer
     [ "$answer" = delete ] || die "nothing deleted"
 }
