@@ -43,7 +43,8 @@ start_masking() {
 }
 
 # mask < file: for anything saved to the evidence folder.
-mask() { sed "s/${AWS_ACCOUNT_ID:-000000000000}/<account>/g"; }
+# -u: line by line, so a long command (break.sh) shows its output as it runs.
+mask() { sed -u "s/${AWS_ACCOUNT_ID:-000000000000}/<account>/g"; }
 
 # Save a command's output as evidence (masked) and show it.
 evidence() {
