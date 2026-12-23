@@ -16,7 +16,7 @@ before the run; the runbook records what actually happened.
 | Message | `… assumed-role/shiphub-api-task/… is not authorized to perform: sqs:sendmessage …` | `fetch failed` | `… is not authorized to perform: xray:PutTraceSegments …` |
 | Who knew | nobody but the logs: CloudFormation drift turns `MODIFIED` | nobody: a correct-looking deploy | the alarm and level 4 |
 | Fix | `break.sh permission-fix` (drift `IN_SYNC` again) | `break.sh config-fix` (back to the 3000 revision, broken ones deregistered) | `break.sh telemetry-fix` |
-| Prevention | the role only changes through `infra/shiphub.yml`; drift detection before every deploy | tighten `deploy:check` to the exact port; the journey is part of every deploy | the alarm stays; level 4 is part of every deploy |
+| Prevention | the role only changes through `infra/shiphub.yml`; drift detection before every deploy | `deploy:check` now requires the exact address `http://api.shiphub.local:3000` (done after the break); the journey is part of every deploy | the alarm stays; level 4 is part of every deploy |
 
 ## Timing the IAM changes
 

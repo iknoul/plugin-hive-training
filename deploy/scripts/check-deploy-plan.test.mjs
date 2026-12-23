@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkTaskDefinition, checkCollectorSidecar, checkSharedTaskRoles, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
+import { API_INTERNAL_URL, checkTaskDefinition, checkCollectorSidecar, checkSharedTaskRoles, checkWorkflow, checkService, checkInfraTemplate, scanForCredentials, run } from './check-deploy-plan.mjs';
 
 const api = () => JSON.parse(fs.readFileSync(new URL('../task-definitions/api.json', import.meta.url), 'utf8'));
 const ctx = { kind: 'service', codePorts: { 'shiphub-api': 3000 }, exposed: { 'shiphub-api': [3000] } };
@@ -41,8 +41,16 @@ test('an api-worker without the api\'s Cloud Map address is refused', () => {
     const td = JSON.parse(fs.readFileSync(new URL('../task-definitions/api-worker.json', import.meta.url), 'utf8'));
     const workerCtx = { kind: 'worker', codePorts: {}, exposed: {} };
     assert.deepEqual(checkTaskDefinition(td, workerCtx), []);
+    const url = td.containerDefinitions[0].environment.find((e) => e.name === 'API_URL');
+    url.value = 'http://api.shiphub.local:3001'; // Day 42 break 2: deployed, health checks green, no live updates
+    has(checkTaskDefinition(td, workerCtx), 'API_URL must be the api');
     td.containerDefinitions[0].environment = td.containerDefinitions[0].environment.filter((e) => e.name !== 'API_URL');
     has(checkTaskDefinition(td, workerCtx), 'API_URL must be the api');
+});
+
+test('API_INTERNAL_URL uses the port the api task actually exposes', () => {
+    const apiTd = JSON.parse(fs.readFileSync(new URL('../task-definitions/api.json', import.meta.url), 'utf8'));
+    assert.equal(new URL(API_INTERNAL_URL).port, String(apiTd.containerDefinitions[0].portMappings[0].containerPort));
 });
 
 test('the collector sidecar must never be able to stop the service', () => {

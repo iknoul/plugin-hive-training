@@ -38,6 +38,8 @@ export const COLLECTOR = {
 export const EMPTY_TASK_ROLES = new Set(['shiphub-migrate-task', 'shiphub-carrier-task', 'shiphub-carrier-worker-task']);
 
 // Where every Dockerfile puts the AWS RDS CA bundle.
+// The api-worker reaches the api here (Cloud Map name, api containerPort).
+export const API_INTERNAL_URL = 'http://api.shiphub.local:3000';
 export const RDS_CA_BUNDLE = '/app/certs/rds-global-bundle.pem';
 
 const SECRET_NAME = /(PASS|PASSWORD|SECRET|TOKEN|PRIVATE|API_KEY|INTERNAL_KEY|_URI)$/;
@@ -178,8 +180,11 @@ export function checkTaskDefinition(td, { kind, file = td.family, codePorts = {}
         // The worker tells the api to push live updates to sellers. Without
         // API_URL it falls back to the Compose name http://api:3000, which
         // does not resolve in AWS ([SocketNotify] ... fetch failed).
-        if (td.family === 'shiphub-api-worker' && !/^http:\/\/api\.shiphub\.local:\d+$/.test(env.API_URL ?? '')) {
-            fail('API_URL must be the api\'s Cloud Map address (http://api.shiphub.local:3000) so live updates reach sellers');
+        // Exactly, port included: Day 42 break 2 deployed :3001, which the
+        // old "any port" rule passed; the rollout completed and sellers got
+        // no live updates.
+        if (td.family === 'shiphub-api-worker' && env.API_URL !== API_INTERNAL_URL) {
+            fail(`API_URL must be the api's Cloud Map address ${API_INTERNAL_URL} (got ${env.API_URL ?? 'nothing'}) so live updates reach sellers`);
         }
         // PostgreSQL over TLS with the RDS certificate verified (Day 41). The image
         // carries the AWS bundle at this path (see each Dockerfile).
