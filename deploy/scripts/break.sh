@@ -196,8 +196,16 @@ cmd_config_fix() {
     [ -n "$good" ] || die "no api-worker revision with $GOOD_API_URL: run deploy.sh register"
     aws ecs update-service --cluster "$CLUSTER" --service api-worker --task-definition "$good" \
         --query 'service.serviceName' --output text >/dev/null
-    wait_for 3 ecs wait services-stable --cluster "$CLUSTER" --services api-worker || die "api-worker not stable after 30 min"
-    echo "api-worker back on ${good##*/}"
+    # Not `ecs wait services-stable`: it returns as soon as running = desired,
+    # while the rollout is still IN_PROGRESS (level 1 then fails on it).
+    local state=IN_PROGRESS i=0
+    while [ "$state" = IN_PROGRESS ] && [ $((i += 1)) -le 60 ]; do
+        sleep 15
+        state="$(aws ecs describe-services --cluster "$CLUSTER" --services api-worker \
+            --query "services[0].deployments[?taskDefinition=='$good'] | [0].rolloutState" --output text)"
+    done
+    [ "$state" = COMPLETED ] || die "api-worker rollout of ${good##*/} is $state, not COMPLETED"
+    echo "api-worker back on ${good##*/} (rollout COMPLETED)"
     post_deploy "$out/fixed"
 }
 
