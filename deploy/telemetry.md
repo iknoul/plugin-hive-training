@@ -23,7 +23,6 @@ Every task definition uses the `awslogs` driver:
     "awslogs-group": "/shiphub/api",
     "awslogs-region": "${AWS_REGION}",
     "awslogs-stream-prefix": "api",
-    "awslogs-create-group": "false",
     "mode": "non-blocking",
     "max-buffer-size": "4m"
   }
@@ -46,7 +45,7 @@ How the log groups are set up:
 
 - **Created on Day 41, before the first deployment**, each with its retention
   (`aws logs create-log-group` + `put-retention-policy`). They are not created
-  by the driver (`awslogs-create-group: false`), so the execution role needs no
+  by the driver (`awslogs-create-group` is left out, so it stays off: ECS rejects `"false"`), so the execution role needs no
   `logs:CreateLogGroup`, and nothing is ever created with "never expire".
 - **Stream name** is `<prefix>/<container>/<task id>`, so one task's logs are
   easy to find from the ECS console.

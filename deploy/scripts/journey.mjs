@@ -100,12 +100,25 @@ const { createOrder: order } = await admin(
 console.log(`order ${order.id} (${order.status}), item "${item.name}"`);
 
 step('2. seller gets rates and buys a label (api -> carrier; label to S3; events to SQS)');
-const { sellerItems } = await seller(
-    'query($f: SellerItemFilter) { sellerItems(filters: $f, limit: 10) { data { item_id status } } }',
-    { f: { orderId: order.id } },
-);
-const orderItem = sellerItems.data[0];
-if (!orderItem) throw new Error(`order ${order.id} is not in the seller's items`);
+// sellerItems reads the order_status_view read model, which the api projects
+// asynchronously after createOrder (a few seconds of lag), so poll for it.
+// The projector adds the item first and sets its status in a second write;
+// in between, the non-null SellerItem.status makes the query error: retry that too.
+let orderItem;
+for (const viewDeadline = Date.now() + 30_000; ;) {
+    try {
+        const { sellerItems } = await seller(
+            'query($f: SellerItemFilter) { sellerItems(filters: $f, limit: 10) { data { item_id status } } }',
+            { f: { orderId: order.id } },
+        );
+        orderItem = sellerItems.data[0];
+    } catch (error) {
+        if (!String(error.message).includes('SellerItem.status') || Date.now() > viewDeadline) throw error;
+    }
+    if (orderItem || Date.now() > viewDeadline) break;
+    await new Promise((r) => setTimeout(r, 2000));
+}
+if (!orderItem) throw new Error(`order ${order.id} is not in the seller's items after 30s (order_status_view projection)`);
 const { getShippingRates } = await seller(
     'mutation($input: ShippingRateInput!) { getShippingRates(input: $input) { results { carrier status rates { quoteId } } } }',
     { input: { itemId: orderItem.item_id } },

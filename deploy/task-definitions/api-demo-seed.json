@@ -188,7 +188,6 @@
           "awslogs-group": "/shiphub/api-migrate",
           "awslogs-region": "${AWS_REGION}",
           "awslogs-stream-prefix": "api-demo-seed",
-          "awslogs-create-group": "false",
           "mode": "non-blocking",
           "max-buffer-size": "4m"
         }

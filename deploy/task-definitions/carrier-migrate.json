@@ -103,7 +103,6 @@
           "awslogs-group": "/shiphub/carrier-migrate",
           "awslogs-region": "${AWS_REGION}",
           "awslogs-stream-prefix": "carrier-migrate",
-          "awslogs-create-group": "false",
           "mode": "non-blocking",
           "max-buffer-size": "4m"
         }
